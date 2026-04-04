@@ -1,0 +1,283 @@
+/* ── Self-hosted fonts ───────────────────────────────────────────── */
+@font-face {
+  font-family: 'Space Mono';
+  font-style: normal; font-weight: 400; font-display: swap;
+  src: url('../assets/fonts/space-mono-400.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Space Mono';
+  font-style: normal; font-weight: 700; font-display: swap;
+  src: url('../assets/fonts/space-mono-700.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Syne';
+  font-style: normal; font-weight: 400 800; font-display: swap;
+  src: url('../assets/fonts/syne-var.woff2') format('woff2');
+}
+
+/* ── Variables ───────────────────────────────────────────────────── */
+:root {
+  --bg: #0A0F1C;
+  --surface: #101828;
+  --surface2: #162036;
+  --border: #1E3258;
+  --accent: #1F5EFF;
+  --accent2: #ff3c6e;
+  --accent3: #7b4fff;
+  --warn: #b07d2a;
+  --text: #c8d8f0;
+  --dim: #4A5E84;
+  --bright: #ffffff;
+  --mono: 'Space Mono', monospace;
+  --sans: 'Syne', sans-serif;
+  --radius: 3px;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 16px;
+  min-height: 100vh;
+  overflow: hidden;
+}
+
+/* ── Canvas grid background ──────────────────────────────────────── */
+#grid-bg {
+  position: fixed; inset: 0; z-index: 0;
+  pointer-events: none; width: 100%; height: 100%;
+}
+
+/* ── Noise + scan line ───────────────────────────────────────────── */
+body::before {
+  content: ''; position: fixed; inset: 0; z-index: 1; pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+  opacity: 0.3;
+}
+body::after {
+  content: ''; position: fixed; left: 0; right: 0; height: 2px;
+  background: linear-gradient(90deg, transparent, rgba(31,94,255,0.05), transparent);
+  z-index: 100; pointer-events: none; animation: scan 6s linear infinite;
+}
+@keyframes scan { from { top: -2px; } to { top: 100vh; } }
+
+/* ── App shell ───────────────────────────────────────────────────── */
+#app {
+  position: relative; z-index: 2;
+  display: grid; grid-template-rows: 44px 1fr;
+  height: 100vh; overflow: hidden;
+}
+
+/* ── Topbar ──────────────────────────────────────────────────────── */
+.topbar {
+  background: rgba(10,15,28,0.95); backdrop-filter: blur(8px);
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 1.5rem; border-bottom: 1px solid var(--border);
+}
+.topbar-left { display: flex; align-items: center; gap: 0.8rem; }
+.topbar-logo {
+  font-family: var(--sans); font-weight: 800; font-size: 1rem;
+  letter-spacing: 0.12em; color: var(--bright);
+}
+.topbar-meta {
+  display: flex; align-items: center; gap: 1.2rem;
+  font-size: 0.82rem; color: var(--dim); letter-spacing: 0.08em;
+}
+.topbar-badge {
+  padding: 2px 8px; border-radius: 2px;
+  font-size: 0.68rem; letter-spacing: 0.1em;
+  background: rgba(74,94,132,0.12); color: var(--dim);
+  border: 1px solid rgba(74,94,132,0.25);
+}
+.topbar-badge.flowing {
+  background: rgba(31,94,255,0.08); color: var(--accent);
+  border: 1px solid rgba(31,94,255,0.2);
+}
+.topbar-badge.demo {
+  background: rgba(123,79,255,0.12); color: var(--accent3);
+  border: 1px solid rgba(123,79,255,0.25);
+}
+
+/* ── Surface — the river fills this ──────────────────────────────── */
+.surface {
+  overflow: hidden; position: relative;
+  display: flex; flex-direction: column;
+}
+
+.river-wrap {
+  position: relative;
+  width: 100%; height: 100%;
+  min-height: 300px;
+  overflow: hidden;
+  background: transparent;
+  flex: 1;
+}
+
+.river-canvas {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  display: block;
+}
+
+/* ── Chat bubble ─────────────────────────────────────────────────── */
+.chat-bubble {
+  position: fixed; bottom: 16px; right: 16px; z-index: 46;
+  width: 52px; height: 52px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--accent); color: #fff; border: none; border-radius: 50%;
+  cursor: pointer; box-shadow: 0 4px 12px rgba(31,94,255,0.4);
+  transition: transform 0.15s, background 0.15s;
+}
+.chat-bubble:hover { transform: scale(1.08); }
+.chat-bubble.active { background: var(--accent2); }
+
+/* ── Chat overlay ────────────────────────────────────────────────── */
+.chat-overlay {
+  position: fixed; right: 16px; bottom: 80px; z-index: 50;
+  width: 360px; max-height: 70vh;
+  background: rgba(10, 15, 28, 0.92);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+  display: flex; flex-direction: column;
+  overflow: hidden;
+  transition: opacity 0.2s, transform 0.2s;
+}
+.chat-overlay.hidden { display: none; }
+
+.chat-overlay .trail { flex: 0 1 auto; max-height: 180px; overflow-y: auto; }
+.trail-header {
+  padding: 0.6rem 0.7rem; font-size: 0.68rem;
+  letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--dim); border-bottom: 1px solid var(--border);
+}
+.chat-overlay .chat-area { padding: 0.6rem; border-top: 1px solid var(--border); }
+
+.chat-label {
+  font-size: 0.68rem; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--dim); margin-bottom: 0.4rem;
+}
+.chat-input-row { display: flex; gap: 0.4rem; }
+.chat-input-row textarea {
+  flex: 1; background: var(--bg); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 0.5rem;
+  font-family: var(--mono); font-size: 0.75rem; color: var(--text);
+  outline: none; resize: none;
+}
+.chat-input-row textarea:focus { border-color: var(--accent); }
+.chat-input-row textarea::placeholder { color: var(--dim); }
+.chat-input-row button {
+  padding: 0.5rem 1rem; background: rgba(31,94,255,0.1);
+  color: var(--accent); border: 1px solid rgba(31,94,255,0.3);
+  border-radius: var(--radius); font-family: var(--mono);
+  font-size: 0.72rem; letter-spacing: 0.1em; cursor: pointer;
+  transition: background 0.15s;
+}
+.chat-input-row button:hover { background: rgba(31,94,255,0.2); }
+
+.status-row {
+  display: flex; align-items: center; gap: 0.5rem;
+  margin-top: 0.4rem; font-size: 0.68rem; color: var(--dim);
+}
+.status-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--dim); transition: background 0.3s;
+}
+.status-dot.done { background: var(--accent); }
+.status-dot.error { background: var(--accent2); }
+
+.empty-state {
+  padding: 1rem; font-size: 0.72rem; color: var(--dim);
+  text-align: center; line-height: 1.6;
+}
+
+/* Intent trail records */
+.intent-record {
+  padding: 0.5rem 0.7rem; border-bottom: 1px solid var(--border);
+  font-size: 0.68rem;
+}
+.intent-record .intent-action {
+  color: var(--accent); font-size: 0.72rem; margin-bottom: 0.2rem;
+}
+.intent-record .intent-field {
+  display: flex; gap: 0.5rem; color: var(--dim); font-size: 0.62rem;
+}
+.intent-record .intent-key { color: var(--dim); min-width: 3rem; }
+.intent-record .intent-val { color: var(--text); word-break: break-all; }
+
+/* ── Probe overlay ────────────────────────────────────────────────── */
+.probe-overlay {
+  position: absolute; z-index: 20;
+  min-width: 240px; max-width: 380px;
+  background: rgba(10, 15, 28, 0.88);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  box-shadow: 0 4px 20px rgba(31, 94, 255, 0.15);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  color: var(--text);
+  overflow: hidden;
+  animation: probe-appear 0.3s ease forwards;
+}
+
+@keyframes probe-appear {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.probe-header {
+  padding: 0.5rem 0.7rem;
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  border-bottom: 1px solid var(--border);
+  display: flex; justify-content: space-between; align-items: center;
+}
+
+.probe-close {
+  background: none; border: none; color: var(--dim); cursor: pointer;
+  font-size: 1rem; padding: 0 4px; line-height: 1;
+}
+.probe-close:hover { color: var(--accent2); }
+
+.probe-body { padding: 0.5rem 0.7rem; }
+
+.probe-empty { color: var(--dim); font-style: italic; padding: 0.5rem 0; }
+
+.probe-card {
+  padding: 0.35rem 0;
+  border-bottom: 1px solid rgba(30, 50, 88, 0.4);
+}
+.probe-card:last-child { border-bottom: none; }
+.probe-card-domain { color: var(--accent); font-size: 0.68rem; }
+.probe-card-ref { color: var(--dim); font-size: 0.65rem; word-break: break-all; }
+.probe-card-time { color: var(--dim); font-size: 0.62rem; float: right; }
+
+.probe-stat-row {
+  display: flex; justify-content: space-between;
+  padding: 0.25rem 0;
+  border-bottom: 1px solid rgba(30, 50, 88, 0.3);
+}
+.probe-stat-row:last-child { border-bottom: none; }
+.probe-stat-label { color: var(--dim); }
+.probe-stat-value { color: var(--bright); font-weight: 700; }
+.probe-stat-value.success { color: #22c55e; }
+.probe-stat-value.fail { color: var(--accent2); }
+
+/* ── Scrollbar ───────────────────────────────────────────────────── */
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+/* ── Responsive ──────────────────────────────────────────────────── */
+@media (max-width: 600px) {
+  .chat-overlay {
+    right: 8px; left: 8px; bottom: 72px; width: auto; max-height: 60vh;
+  }
+  .topbar { padding: 0 1rem; }
+  .topbar-meta { gap: 0.4rem; font-size: 0.625rem; }
+  #clock-display { display: none; }
+}

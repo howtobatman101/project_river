@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800" viewBox="200 130 600 800" xmlns:xlink="http://www.w3.org/1999/xlink" preserveAspectRatio="xMidYMid meet"><rect id="svgEditorBackground" x="0" y="0" width="1000" height="1000" style="fill: none; stroke: none;"/><defs id="svgEditorDefs"><linearGradient gradientUnits="objectBoundingBox" id="lgrd2-black-white" spreadMethod="pad" x1="0%" x2="100%" y1="0%" y2="100%"><stop offset="0%" stop-color="black"/><stop offset="100%" stop-color="white"/></linearGradient><radialGradient cx="60%" cy="60%" fx="75%" fy="75%" gradientUnits="objectBoundingBox" id="rgrd6-a" r="45%"><stop offset="0%" stop-color="#a595d8"/><stop offset="20%" stop-color="#a595d8"/><stop offset="40%" stop-color="#8979ba"/><stop offset="60%" stop-color="#7363a5"/><stop offset="80%" stop-color="#605091"/><stop offset="100%" stop-color="#3e3168"/></radialGradient><pattern height="16" id="dot-p" patternContentUnits="userSpaceOnUse" patternUnits="userSpaceOnUse" preserveAspectRatio="xMinYMin meet" viewBox="0 0 16 16" width="16" x="0" y="0"><rect height="16" style="fill:#DFDBE5;stroke:none;" width="16" x="0" y="0"/><path d="M0 0h16v2h-6v6h6v8H8v-6H2v6H0V0zm4 4h2v2H4V4zm8 8h2v2h-2v-2zm-8 0h2v2H4v-2zm8-8h2v2h-2V4z" fill-rule="evenodd" style="fill:#9C92AC;fill-opacity:0.4;"/></pattern></defs>
+  <!-- Dark field (transparent for embedding) -->
+  <rect width="1000" height="1000" style="fill:none"/>
+
+  <!-- OUTER ARMORED SHIELD -->
+  <path d="M220 150 H780 V540 L500 910 L220 540 Z" fill="#1F5EFF"/>
+
+  <!-- ARMORED RIM (negative inset) -->
+  <path d="M270 195 H730 V515 L500 860 L270 515 Z" style="fill:#0A0F1C"/>
+
+  <!-- INNER CORE -->
+  <path d="M297.6303318241761,220.2606636483522H697.6303318241762V490.2606636483522L497.6303318241761,825.2606636483524L297.6303318241761,490.2606636483522Z" fill="#1F5EFF"/>
+
+  <!-- 4 STAGE INDEX NOTCHES (ledger-style, machined look) -->
+  <rect x="301.554377415522" y="262.2530822753906" width="79.0183" height="14.8343" fill="#0A0F1C"/>
+  <rect x="301.61041259765625" y="279.4298814882599" width="72.3537" height="14.6453" style="fill:#0A0F1C"/>
+  <rect x="301.6563415527344" y="296.6093858827912" width="66.1333" height="14.1587" fill="#0A0F1C"/>
+  <rect x="301.7164001464844" y="313.2101549257599" width="59.9874" height="13.0067" style="fill:#0A0F1C"/>
+
+  <!-- ENFORCEMENT VECTOR (thick structural cut) -->
+  <path d="M387.03758733294524,262.4157219590499L615.2447357154234,623.4696296526721L595.6539493163867,655.7871188794121L362.30891084250857,326.2219604197006Z" fill="#0A0F1C"/>
+<polygon style="stroke:black;fill:#0A0F1C" stroke-width="0.5924170439559705" id="e6_polygon" points="619.563 683.998 634.967 660.745 657.701 698.289 645.704 713.693"/></svg>

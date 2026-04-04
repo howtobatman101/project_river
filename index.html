@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>River</title>
+  <meta name="description" content="A self-assembling data surface. Data flows. You reach in." />
+  <link rel="stylesheet" href="css/surface.css" />
+</head>
+<body>
+
+<canvas id="grid-bg"></canvas>
+
+<!-- The surface is empty until data flows through it -->
+<div id="app">
+
+  <div class="topbar">
+    <div class="topbar-left">
+      <div class="topbar-logo">RIVER</div>
+    </div>
+    <div class="topbar-meta">
+      <span class="topbar-badge" id="topbar-mode">IDLE</span>
+      <span id="topbar-info"></span>
+      <span id="clock-display">--:--:--</span>
+    </div>
+  </div>
+
+  <div class="surface">
+    <div class="river-wrap">
+      <canvas class="river-canvas" id="river-canvas"></canvas>
+    </div>
+  </div>
+
+  <!-- Chat bubble — always visible -->
+  <button class="chat-bubble" id="chat-bubble" aria-label="Toggle chat">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
+  </button>
+
+  <!-- Chat overlay -->
+  <div class="chat-overlay hidden" id="chat-overlay">
+    <div class="trail">
+      <div class="trail-header">
+        <span>Intent Trail</span>
+      </div>
+      <div id="trail-list">
+        <div class="empty-state">No interactions yet. Reach into the river.</div>
+      </div>
+    </div>
+    <div class="chat-area">
+      <div class="chat-label">Probe</div>
+      <div class="chat-input-row">
+        <textarea id="chat-input" placeholder="&quot;show lane 1&quot;, &quot;catch last 5s&quot;, &quot;what's flowing?&quot;" rows="2"></textarea>
+        <button id="send-btn">SEND</button>
+      </div>
+      <div class="status-row">
+        <div class="status-dot" id="status-dot"></div>
+        <span id="status-text">ready</span>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
