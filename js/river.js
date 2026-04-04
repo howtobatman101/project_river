@@ -1,4 +1,5 @@
 // river.js — canvas particle engine + ring buffer + catch mechanic.
+import * as deferStrip from "./defer.js";
 const POOL_SIZE = 300;
 const RING_SIZE = 500;
 const MAX_ACTIVE = 250;
@@ -24,7 +25,7 @@ const RESOLVE_EVENTS = new Set(["alert.resolved", "alert.reset"]);
 const DEFAULT_FLOW = { type: "flow", color: "#4A5E84", radius: [2, 2], maxLife: 150 };
 let _canvas = null, _ctx = null, _raf = null;
 let _alive = false, _visible = false, _tickTimer = null;
-let _demo = false, _demoTimers = [], _lastEventTime = 0;
+let _lastEventTime = 0;
 let _intensity = 0, _ambientTimer = null;
 let _width = 0, _height = 0, _observer = null;
 
@@ -168,19 +169,16 @@ function _update() {
 
     p.age++;
 
-    // Fade-out (for resolved fail particles)
     if (p.fadeOut) {
       p.fadeLife--;
       p.alpha = Math.max(0, (p.fadeLife / p.fadeMax) * 0.9);
       if (p.fadeLife <= 0) { p.active = false; _activeCount--; continue; }
     }
 
-    // Flow + ambient: age-based fade
     if (p.type !== "fail" || p.fadeOut) {
       if (p.maxLife > 0) {
         p.life--;
         if (p.life <= 0) { p.active = false; _activeCount--; continue; }
-        // Fade alpha in last 30% of life
         const lifeRatio = p.life / p.maxLife;
         if (lifeRatio < 0.3 && !p.fadeOut) {
           p.alpha = lifeRatio / 0.3 * 0.8;
@@ -188,12 +186,10 @@ function _update() {
       }
     }
 
-    // Fail particles: slow swell
     if (p.type === "fail" && !p.fadeOut) {
       p.radius = p.baseRadius + p.age * 0.002;
     }
 
-    // Movement — surge accelerates flow, amplifies wobble
     p.x += p.vx * (p.type === "flow" ? surge : 1);
     if (p.type === "flow") {
       p.y += Math.sin(p.age * 0.05) * (0.3 + _intensity * 0.8);
@@ -201,7 +197,6 @@ function _update() {
       p.y += p.vy;
     }
 
-    // Trail: store position every 3 frames
     if (p.age % 3 === 0) {
       const idx = (p.trailIdx % TRAIL_LEN) * 2;
       p.trail[idx] = p.x;
@@ -209,14 +204,12 @@ function _update() {
       p.trailIdx++;
     }
 
-    // Out of bounds
     if (p.x > _width + p.radius * 2 || p.y < -20 || p.y > _height + 20) {
       p.active = false;
       _activeCount--;
     }
   }
 
-  // Idle ambient spawning
   if (idle && !_ambientTimer) {
     _ambientTimer = setInterval(() => {
       if (_alive) _spawnAmbient();
@@ -235,7 +228,6 @@ function _draw() {
     const p = _pool[i];
     if (!p.active) continue;
 
-    // Trail
     if (showTrails && p.type === "flow" && p.trailIdx > 1) {
       _ctx.beginPath();
       const count = Math.min(p.trailIdx, TRAIL_LEN);
@@ -257,7 +249,6 @@ function _draw() {
       }
     }
 
-    // Glow halo for fail particles
     if (p.type === "fail" && !p.fadeOut) {
       const grad = _ctx.createRadialGradient(p.x, p.y, p.radius * 0.5, p.x, p.y, p.radius * 3);
       grad.addColorStop(0, p.color);
@@ -269,14 +260,12 @@ function _draw() {
       _ctx.fill();
     }
 
-    // Core circle
     _ctx.globalAlpha = p.alpha;
     _ctx.fillStyle = p.color;
     _ctx.beginPath();
     _ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
     _ctx.fill();
 
-    // Caught: bright ring + pulse glow
     if (p.caught) {
       const pulse = 0.6 + 0.4 * Math.sin(performance.now() * 0.004);
       _ctx.globalAlpha = pulse;
@@ -296,6 +285,8 @@ function _draw() {
     }
   }
 
+  deferStrip.drawStrip(_ctx, _width);
+
   _ctx.globalAlpha = 1;
 }
 
@@ -306,8 +297,8 @@ function _frame() {
 }
 
 import * as demo from "./river-demo.js";
-function _startDemo() { _demo = true; demo.start(ingest); }
-function _stopDemo() { _demo = false; demo.stop(); }
+function _startDemo() { demo.start(ingest); }
+function _stopDemo() { demo.stop(); }
 
 function resize() {
   if (!_canvas) return;
@@ -399,4 +390,16 @@ function releaseParticle(handle) {
   p.caught = false; p.fadeOut = true; p.fadeLife = 60; p.fadeMax = 60;
 }
 
-export { init, start, stop, show, hide, ingest, resize, probe, getLanes, hitTest, releaseParticle };
+function deferParticle(handle) {
+  if (!handle?._particle) return;
+  const p = handle._particle;
+  deferStrip.defer({ domain: p.domain, source: p.source, ref: p.ref, color: p.color });
+  p.active = false; p.caught = false; _activeCount--;
+}
+
+function deferData(data) { deferStrip.defer(data); }
+function hitTestDeferred(x, y) { return deferStrip.hitTest(x, y, _width); }
+function recallDeferred(i) { return deferStrip.recall(i); }
+
+export { init, start, stop, show, hide, ingest, resize, probe, getLanes,
+  hitTest, releaseParticle, deferParticle, deferData, hitTestDeferred, recallDeferred };

@@ -224,6 +224,17 @@ riverCanvas.addEventListener("click", (e) => {
   const x = e.clientX - rect.left;
   const y = e.clientY - rect.top;
 
+  // Check deferred bubbles first (they render on top)
+  const dIdx = river.hitTestDeferred(x, y);
+  if (dIdx >= 0) {
+    const d = river.recallDeferred(dIdx);
+    if (d) {
+      _openRecalledOverlay(d, x, y);
+      recordIntent("recall", { domain: d.domain, source: d.source });
+    }
+    return;
+  }
+
   const hit = river.hitTest(x, y);
   if (!hit) return;
 
@@ -240,6 +251,16 @@ riverCanvas.addEventListener("click", (e) => {
       const handle = _caughtHandles.get(id);
       if (handle) { river.releaseParticle(handle); _caughtHandles.delete(id); }
     },
+    onDefer: (id) => {
+      const handle = _caughtHandles.get(id);
+      if (handle) {
+        river.deferParticle(handle);
+        _caughtHandles.delete(id);
+        recordIntent("defer", { domain: handle.domain, source: handle.source });
+        setStatus("done", "deferred");
+        setTimeout(() => setStatus("", "ready"), 2000);
+      }
+    },
   });
 
   if (overlayId != null) {
@@ -247,6 +268,26 @@ riverCanvas.addEventListener("click", (e) => {
     recordIntent("catch", { domain: hit.domain, source: hit.source, ref: hit.ref });
   }
 });
+
+// ── Recall: re-open a deferred item as a probe overlay ─────────────
+function _openRecalledOverlay(d, clickX, clickY) {
+  const events = [{ ts: d.ts, domain: d.domain || "unknown", source: d.source, ref: d.ref || "\u2014" }];
+  const label = `Recalled \u00b7 ${d.domain || "deferred"}`;
+
+  probe.createOverlay({
+    events, label,
+    laneIndex: null, laneCount: 1,
+    anchorX: clickX - 40, anchorY: clickY,
+    onDefer: () => {
+      river.deferData(d);
+      setStatus("done", "re-deferred");
+      setTimeout(() => setStatus("", "ready"), 2000);
+    },
+  });
+
+  setStatus("done", "recalled");
+  setTimeout(() => setStatus("", "ready"), 2000);
+}
 
 // ── Auto-start demo ────────────────────────────────────────────────
 // River starts in demo mode immediately so the surface is alive.

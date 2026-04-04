@@ -16,6 +16,7 @@ Pure frontend. No build step. No bundler. No framework.
 | Layer | What | Where |
 |-------|------|-------|
 | Engine | Particle system, ring buffer, catch | `js/river.js` |
+| Defer | Deferred item strip, recall | `js/defer.js` |
 | Probe | Self-assembling DOM overlays | `js/probe.js` |
 | Source | Pluggable data source abstraction | `js/source.js` |
 | Demo | Synthetic event generator | `js/river-demo.js` |
@@ -86,6 +87,12 @@ These rules must never be violated.
 - A caught particle must never be reclaimed by the pool.
 - A caught particle must never be moved by physics.
 - Releasing a caught particle (closing its overlay) fades it out — it doesn't resume flowing.
+
+### Deferred items are alive
+- Deferred is not closed. Deferred is a third state between open and dismissed.
+- Deferred items render as pulsing bubbles on the right edge — visible, colored, live.
+- Clicking a deferred bubble recalls it (opens a new overlay with the original data).
+- A recalled item can be re-deferred or dismissed. The cycle is unlimited.
 
 ## Naming Conventions
 

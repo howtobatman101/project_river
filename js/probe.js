@@ -99,13 +99,25 @@ function createOverlay(opts) {
   el.style.top = `${yPos}px`;
 
   const headerText = _escHtml(label || "Probe");
+  const deferBtn = onDefer ? `<button class="probe-defer" data-probe-id="${id}" title="Defer">\u2192</button>` : "";
   el.innerHTML = `<div class="probe-header">
     <span>${headerText}</span>
-    <button class="probe-close" data-probe-id="${id}">&times;</button>
+    <span class="probe-actions">${deferBtn}<button class="probe-close" data-probe-id="${id}">&times;</button></span>
   </div>
   <div class="probe-body">${_assemble(events)}</div>`;
 
   el.querySelector(".probe-close").addEventListener("click", () => removeOverlay(id));
+  const deferEl = el.querySelector(".probe-defer");
+  if (deferEl) deferEl.addEventListener("click", () => {
+    if (onDefer) onDefer(id);
+    // Remove overlay without triggering onClose (defer handles the particle)
+    const entry = _overlays.get(id);
+    if (entry) {
+      const el2 = entry.el ?? entry;
+      el2.style.opacity = "0"; el2.style.transition = "opacity 0.2s";
+      setTimeout(() => { el2.remove(); _overlays.delete(id); }, 200);
+    }
+  });
   _container.appendChild(el);
   _overlays.set(id, { el, onClose });
   return id;
