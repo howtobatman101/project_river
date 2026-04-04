@@ -1,47 +1,66 @@
-// river.js — canvas particle engine + ring buffer + catch mechanic.
+// river.js — Engine orchestrator: canvas lifecycle, ring buffer, strand management.
+import * as Strand from "./strand.js";
 import * as deferStrip from "./defer.js";
-const POOL_SIZE = 300;
+
 const RING_SIZE = 500;
-const MAX_ACTIVE = 250;
-const MAX_ACTIVE_MOBILE = 100;
-const TRAIL_LEN = 6;
-const IDLE_THRESHOLD_MS = 5000;
-const AMBIENT_INTERVAL_MS = 800;
 
 const EVENT_MAP = {
-  "flow.ingest":   { type: "flow", color: "#1F5EFF", radius: [2, 3.5], maxLife: 180 },
-  "flow.complete": { type: "flow", color: "#22c55e", radius: [1.5, 2.5], maxLife: 120 },
-  "flow.failed":   { type: "fail", color: "#ff3c6e", radius: [2.5, 4], maxLife: 0   },
-  "flow.metric":   { type: "flow", color: "#1F5EFF", radius: [2, 3],   maxLife: 180 },
-  "flow.latency":  { type: "flow", color: "#7b4fff", radius: [2, 3],   maxLife: 120 },
-  "state.shift":   { type: "flow", color: "#b07d2a", radius: [2.5, 3], maxLife: 90  },
-  "state.steady":  { type: "flow", color: "#4A5E84", radius: [2, 2.5], maxLife: 100 },
-  "alert.open":    { type: "fail", color: "#ff3c6e", radius: [5, 8],   maxLife: 0   },
-  "alert.trip":    { type: "fail", color: "#b07d2a", radius: [4, 6],   maxLife: 0   },
-  "alert.anomaly": { type: "fail", color: "#ff3c6e", radius: [3, 5],   maxLife: 0   },
+  "flow.ingest":   { color: "#1F5EFF", weight: 0.15 },
+  "flow.complete": { color: "#22c55e", weight: 0.1  },
+  "flow.failed":   { color: "#ff3c6e", weight: 0.5  },
+  "flow.metric":   { color: "#1F5EFF", weight: 0.12 },
+  "flow.latency":  { color: "#7b4fff", weight: 0.15 },
+  "state.shift":   { color: "#b07d2a", weight: 0.4  },
+  "state.steady":  { color: "#4A5E84", weight: 0.1  },
+  "alert.open":    { color: "#ff3c6e", weight: 0.85 },
+  "alert.trip":    { color: "#b07d2a", weight: 0.65 },
+  "alert.anomaly": { color: "#ff3c6e", weight: 0.7  },
 };
 
 const RESOLVE_EVENTS = new Set(["alert.resolved", "alert.reset"]);
-const DEFAULT_FLOW = { type: "flow", color: "#4A5E84", radius: [2, 2], maxLife: 150 };
+const DEFAULT_SPEC = { color: "#4A5E84", weight: 0.12 };
+
+// Strand color palette — assigned round-robin to new sources
+const STRAND_COLORS = ["#1F5EFF", "#22c55e", "#7b4fff", "#b07d2a", "#ff3c6e", "#4A9EFF", "#e6a627", "#33d1a0"];
+let _colorIdx = 0;
+
 let _canvas = null, _ctx = null, _raf = null;
-let _alive = false, _visible = false, _tickTimer = null;
-let _lastEventTime = 0;
-let _intensity = 0, _ambientTimer = null;
+let _alive = false, _visible = false;
+let _lastEventTime = 0, _intensity = 0;
 let _width = 0, _height = 0, _observer = null;
 
-const _pool = [];
-let _activeCount = 0;
-function _maxActive() { return _width < 600 ? MAX_ACTIVE_MOBILE : MAX_ACTIVE; }
+// ── Strands ───────────────────────────────────────────────────────
+const _strands = new Map();
+let _strandCount = 0;
 
-const _lanes = new Map();
-let _laneCount = 0;
-function _lane(src) {
-  if (!src) return null;
-  if (!_lanes.has(src)) { _lanes.set(src, _laneCount); _laneCount++; }
-  return _lanes.get(src);
+function _ensureStrand(sourceId) {
+  const id = sourceId || "_default";
+  if (_strands.has(id)) return _strands.get(id);
+  const color = STRAND_COLORS[_colorIdx % STRAND_COLORS.length];
+  _colorIdx++;
+  const laneH = _height / (_strandCount + 1);
+  const baseY = laneH * (_strandCount + 1) / 2;
+  const s = Strand.createStrand(id, color, baseY, _width);
+  _strands.set(id, s);
+  _strandCount++;
+  _rebalanceLanes();
+  return s;
 }
+
+function _rebalanceLanes() {
+  const count = _strands.size;
+  if (!count || _height <= 0) return;
+  let i = 0;
+  for (const [, s] of _strands) {
+    s.baseY = _height * (i + 0.5) / count;
+    i++;
+  }
+}
+
+// ── Ring buffer ───────────────────────────────────────────────────
 const _ring = new Array(RING_SIZE);
 let _ringHead = 0, _ringCount = 0;
+
 function _ringPush(event) {
   _ring[_ringHead] = { ts: performance.now(), domain: event.domain, source: event.source ?? null, ref: event.ref ?? null };
   _ringHead = (_ringHead + 1) % RING_SIZE;
@@ -62,244 +81,14 @@ function probe(filter = {}) {
   return results;
 }
 
-function getLanes() { return new Map(_lanes); }
-function _createParticle() {
-  return { active: false, x: 0, y: 0, vx: 0, vy: 0, radius: 2, baseRadius: 2,
-    color: "#fff", alpha: 1, life: 0, maxLife: 180, type: "flow", ref: null, age: 0,
-    trail: new Float32Array(TRAIL_LEN * 2), trailIdx: 0,
-    fadeOut: false, fadeLife: 0, fadeMax: 0,
-    caught: false, domain: null, source: null };
+function getLanes() {
+  const m = new Map();
+  let i = 0;
+  for (const [id] of _strands) { m.set(id, i); i++; }
+  return m;
 }
 
-function _initPool() {
-  _pool.length = 0;
-  for (let i = 0; i < POOL_SIZE; i++) _pool.push(_createParticle());
-  _activeCount = 0;
-}
-
-function _acquire() {
-  for (let i = 0; i < POOL_SIZE; i++) { if (!_pool[i].active) return _pool[i]; }
-  if (_activeCount >= _maxActive()) {
-    let oldest = null, oldestAge = -1;
-    for (let i = 0; i < POOL_SIZE; i++) {
-      const p = _pool[i];
-      if (p.active && p.type === "flow" && !p.caught && p.age > oldestAge) { oldest = p; oldestAge = p.age; }
-    }
-    if (oldest) { oldest.active = false; _activeCount--; return oldest; }
-  }
-  return null;
-}
-function _rand(a, b) { return a + Math.random() * (b - a); }
-
-function _resetParticle(p, type, spec, ref) {
-  const r = spec ? _rand(spec.radius[0], spec.radius[1]) : 1.5;
-  p.active = true;  p.type = type;  p.radius = r;  p.baseRadius = r;
-  p.color = spec?.color ?? "#4A5E84";  p.ref = ref;  p.age = 0;
-  p.fadeOut = false;  p.trailIdx = 0;  p.trail.fill(0);
-  p.life = spec?.maxLife ?? 200;  p.maxLife = p.life;
-  p.caught = false;  p.domain = null;  p.source = null;
-  _activeCount++;
-}
-
-function _ensureDimensions() {
-  if (_width > 0 && _height > 0) return true;
-  resize();
-  return _width > 0 && _height > 0;
-}
-
-function _spawnFlow(spec, ref, source, domain) {
-  if (!_ensureDimensions()) return;
-  const p = _acquire();
-  if (!p) return;
-  _resetParticle(p, "flow", spec, ref);
-  p.domain = domain ?? null;  p.source = source ?? null;
-  p.radius *= (1 + _intensity * 0.4);  p.baseRadius = p.radius;
-  p.x = -p.radius;
-  const li = _lane(source);
-  if (li !== null && _laneCount > 0) {
-    const bH = _height / _laneCount;
-    p.y = _rand(li * bH + bH * 0.1, li * bH + bH * 0.9);
-  } else {
-    p.y = _rand(_height * 0.08, _height * 0.92);
-  }
-  p.alpha = _rand(0.6, 0.9) + _intensity * 0.15;
-  p.vx = (_width + p.radius * 2) / p.maxLife;
-  p.vy = 0;
-}
-
-function _spawnFail(spec, ref, domain) {
-  if (!_ensureDimensions()) return;
-  const p = _acquire();
-  if (!p) return;
-  _resetParticle(p, "fail", spec, ref);
-  p.domain = domain ?? null;
-  p.x = _rand(_width * 0.2, _width * 0.8);
-  p.y = _rand(_height * 0.2, _height * 0.8);
-  p.alpha = 0.9;  p.life = 0;  p.maxLife = 0;
-  p.vx = _rand(-0.15, 0.15);  p.vy = _rand(-0.1, 0.1);
-}
-
-function _spawnAmbient() {
-  if (!_ensureDimensions()) return;
-  const p = _acquire();
-  if (!p) return;
-  _resetParticle(p, "ambient", null, null);
-  p.x = -1.5;  p.y = _rand(_height * 0.1, _height * 0.9);
-  p.alpha = 0.15;  p.vx = (_width + 3) / 200;  p.vy = 0;
-}
-
-function _resolveRef(ref) {
-  if (!ref) return;
-  for (let i = 0; i < POOL_SIZE; i++) {
-    const p = _pool[i];
-    if (p.active && p.type === "fail" && p.ref === ref && !p.fadeOut)
-      { p.fadeOut = true; p.fadeLife = 120; p.fadeMax = 120; }
-  }
-}
-
-function _update() {
-  const now = performance.now();
-  const idle = (now - _lastEventTime) > IDLE_THRESHOLD_MS;
-  _intensity = Math.max(0, _intensity - 0.004);
-  const surge = 1 + _intensity * 1.5;
-  for (let i = 0; i < POOL_SIZE; i++) {
-    const p = _pool[i];
-    if (!p.active) continue;
-    if (p.caught) continue;  // frozen — skip physics
-
-    p.age++;
-
-    if (p.fadeOut) {
-      p.fadeLife--;
-      p.alpha = Math.max(0, (p.fadeLife / p.fadeMax) * 0.9);
-      if (p.fadeLife <= 0) { p.active = false; _activeCount--; continue; }
-    }
-
-    if (p.type !== "fail" || p.fadeOut) {
-      if (p.maxLife > 0) {
-        p.life--;
-        if (p.life <= 0) { p.active = false; _activeCount--; continue; }
-        const lifeRatio = p.life / p.maxLife;
-        if (lifeRatio < 0.3 && !p.fadeOut) {
-          p.alpha = lifeRatio / 0.3 * 0.8;
-        }
-      }
-    }
-
-    if (p.type === "fail" && !p.fadeOut) {
-      p.radius = p.baseRadius + p.age * 0.002;
-    }
-
-    p.x += p.vx * (p.type === "flow" ? surge : 1);
-    if (p.type === "flow") {
-      p.y += Math.sin(p.age * 0.05) * (0.3 + _intensity * 0.8);
-    } else {
-      p.y += p.vy;
-    }
-
-    if (p.age % 3 === 0) {
-      const idx = (p.trailIdx % TRAIL_LEN) * 2;
-      p.trail[idx] = p.x;
-      p.trail[idx + 1] = p.y;
-      p.trailIdx++;
-    }
-
-    if (p.x > _width + p.radius * 2 || p.y < -20 || p.y > _height + 20) {
-      p.active = false;
-      _activeCount--;
-    }
-  }
-
-  if (idle && !_ambientTimer) {
-    _ambientTimer = setInterval(() => {
-      if (_alive) _spawnAmbient();
-    }, AMBIENT_INTERVAL_MS);
-  } else if (!idle && _ambientTimer) {
-    clearInterval(_ambientTimer);
-    _ambientTimer = null;
-  }
-}
-
-function _draw() {
-  _ctx.clearRect(0, 0, _width, _height);
-  const showTrails = _width >= 600;
-
-  for (let i = 0; i < POOL_SIZE; i++) {
-    const p = _pool[i];
-    if (!p.active) continue;
-
-    if (showTrails && p.type === "flow" && p.trailIdx > 1) {
-      _ctx.beginPath();
-      const count = Math.min(p.trailIdx, TRAIL_LEN);
-      let started = false;
-      for (let t = 0; t < count; t++) {
-        const ti = ((p.trailIdx - count + t) % TRAIL_LEN) * 2;
-        const tx = p.trail[ti];
-        const ty = p.trail[ti + 1];
-        if (tx === 0 && ty === 0) continue;
-        if (!started) { _ctx.moveTo(tx, ty); started = true; }
-        else _ctx.lineTo(tx, ty);
-      }
-      if (started) {
-        _ctx.lineTo(p.x, p.y);
-        _ctx.strokeStyle = p.color;
-        _ctx.globalAlpha = p.alpha * (0.3 + _intensity * 0.35);
-        _ctx.lineWidth = Math.max(1, p.radius * 0.6);
-        _ctx.stroke();
-      }
-    }
-
-    if (p.type === "fail" && !p.fadeOut) {
-      const grad = _ctx.createRadialGradient(p.x, p.y, p.radius * 0.5, p.x, p.y, p.radius * 3);
-      grad.addColorStop(0, p.color);
-      grad.addColorStop(1, "transparent");
-      _ctx.globalAlpha = p.alpha * 0.25;
-      _ctx.fillStyle = grad;
-      _ctx.beginPath();
-      _ctx.arc(p.x, p.y, p.radius * 3, 0, Math.PI * 2);
-      _ctx.fill();
-    }
-
-    _ctx.globalAlpha = p.alpha;
-    _ctx.fillStyle = p.color;
-    _ctx.beginPath();
-    _ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-    _ctx.fill();
-
-    if (p.caught) {
-      const pulse = 0.6 + 0.4 * Math.sin(performance.now() * 0.004);
-      _ctx.globalAlpha = pulse;
-      _ctx.strokeStyle = p.color;
-      _ctx.lineWidth = 1.5;
-      _ctx.beginPath();
-      _ctx.arc(p.x, p.y, p.radius + 6, 0, Math.PI * 2);
-      _ctx.stroke();
-      const grd = _ctx.createRadialGradient(p.x, p.y, p.radius, p.x, p.y, p.radius + 12);
-      grd.addColorStop(0, p.color);
-      grd.addColorStop(1, "transparent");
-      _ctx.globalAlpha = pulse * 0.2;
-      _ctx.fillStyle = grd;
-      _ctx.beginPath();
-      _ctx.arc(p.x, p.y, p.radius + 12, 0, Math.PI * 2);
-      _ctx.fill();
-    }
-  }
-
-  deferStrip.drawStrip(_ctx, _width);
-
-  _ctx.globalAlpha = 1;
-}
-
-function _frame() {
-  if (!_visible) return;
-  _draw();
-  _raf = requestAnimationFrame(_frame);
-}
-
-import * as demo from "./river-demo.js";
-function _startDemo() { demo.start(ingest); }
-function _stopDemo() { demo.stop(); }
-
+// ── Canvas lifecycle ──────────────────────────────────────────────
 function resize() {
   if (!_canvas) return;
   const rect = _canvas.parentElement?.getBoundingClientRect();
@@ -310,28 +99,67 @@ function resize() {
   _canvas.width = _width * dpr;
   _canvas.height = _height * dpr;
   _ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  _rebalanceLanes();
 }
 
 function init(canvas) {
   if (!canvas) return;
   _canvas = canvas;
   _ctx = canvas.getContext("2d");
-  _initPool();
   resize();
-
   _observer = new ResizeObserver(() => resize());
   _observer.observe(canvas.parentElement ?? canvas);
 }
 
+function _ensureDimensions() {
+  if (_width > 0 && _height > 0) return true;
+  resize();
+  return _width > 0 && _height > 0;
+}
+
+// ── Update loop ───────────────────────────────────────────────────
+function _update() {
+  const now = performance.now();
+  _intensity = Math.max(0, _intensity - 0.004);
+  for (const [, s] of _strands) {
+    Strand.updatePath(s, now, _width);
+    Strand.updateNodes(s);
+  }
+}
+
+// ── Draw loop ─────────────────────────────────────────────────────
+function _draw() {
+  _ctx.clearRect(0, 0, _width, _height);
+  for (const [, s] of _strands) {
+    Strand.drawStrand(_ctx, s, _intensity);
+  }
+  deferStrip.drawStrip(_ctx, _width);
+  _ctx.globalAlpha = 1;
+}
+
+function _frame() {
+  if (!_visible) return;
+  _update();
+  _draw();
+  _raf = requestAnimationFrame(_frame);
+}
+
 function _cancelRaf() { if (_raf) { cancelAnimationFrame(_raf); _raf = null; } }
 
-function start(demo) {
+// ── Lifecycle ─────────────────────────────────────────────────────
+import * as demo from "./river-demo.js";
+
+function start(demoMode) {
   if (!_alive) {
-    _alive = true; _lastEventTime = performance.now();
-    if (demo) _startDemo();
-    _tickTimer = setInterval(_update, 16);
+    _alive = true;
+    _lastEventTime = performance.now();
+    if (demoMode) demo.start(ingest);
   }
-  if (!_visible) { _visible = true; resize(); _raf = requestAnimationFrame(_frame); }
+  if (!_visible) {
+    _visible = true;
+    resize();
+    _raf = requestAnimationFrame(_frame);
+  }
 }
 
 function show() {
@@ -343,11 +171,10 @@ function hide() { _visible = false; _cancelRaf(); }
 
 function stop() {
   _alive = false; _visible = false; _cancelRaf();
-  if (_tickTimer) { clearInterval(_tickTimer); _tickTimer = null; }
-  if (_ambientTimer) { clearInterval(_ambientTimer); _ambientTimer = null; }
-  _stopDemo();
+  demo.stop();
 }
 
+// ── Ingest ────────────────────────────────────────────────────────
 function ingest(event) {
   if (!_alive || !event?.domain) return;
   _ringPush(event);
@@ -355,46 +182,42 @@ function ingest(event) {
   _intensity = Math.min(1, _intensity + 0.12);
 
   if (RESOLVE_EVENTS.has(event.domain)) {
-    _resolveRef(event.ref ?? null);
+    for (const [, s] of _strands) Strand.resolveRef(s, event.ref ?? null);
     return;
   }
 
-  const spec = EVENT_MAP[event.domain] ?? DEFAULT_FLOW;
-  const domain = event.domain;
-  if (spec.type === "fail") {
-    _spawnFail(spec, event.ref ?? null, domain);
-  } else {
-    _spawnFlow(spec, event.ref ?? null, event.source ?? null, domain);
-  }
+  if (!_ensureDimensions()) return;
+  const spec = EVENT_MAP[event.domain] ?? DEFAULT_SPEC;
+  const strand = _ensureStrand(event.source);
+  Strand.spawnNode(strand, event, spec.weight, spec.color);
 }
 
-// ── Catch: hit test + freeze ───────────────────────────────────────
+// ── Catch mechanic ────────────────────────────────────────────────
 function hitTest(canvasX, canvasY) {
-  let best = null, bestDist = 16;
-  for (let i = 0; i < POOL_SIZE; i++) {
-    const p = _pool[i];
-    if (!p.active || p.type === "ambient" || p.caught) continue;
-    const dx = p.x - canvasX, dy = p.y - canvasY;
-    const dist = Math.sqrt(dx * dx + dy * dy);
-    if (dist < bestDist) { best = p; bestDist = dist; }
+  let best = null, bestDist = 20;
+  for (const [, s] of _strands) {
+    const hit = Strand.hitTestNode(s, canvasX, canvasY, bestDist);
+    if (hit) { best = hit.node; bestDist = hit.dist; }
   }
   if (!best) return null;
-  best.caught = true; best.vx = 0; best.vy = 0;
-  best.alpha = 1; best.life = best.maxLife;
-  return { x: best.x, y: best.y, domain: best.domain, source: best.source, ref: best.ref, color: best.color, _particle: best };
+  Strand.freezeNode(best);
+  return { x: best.cx, y: best.cy, domain: best.domain, source: best.source, ref: best.ref, color: best.color, _particle: best };
 }
 
 function releaseParticle(handle) {
   if (!handle?._particle) return;
-  const p = handle._particle;
-  p.caught = false; p.fadeOut = true; p.fadeLife = 60; p.fadeMax = 60;
+  Strand.releaseNode(handle._particle);
 }
 
 function deferParticle(handle) {
   if (!handle?._particle) return;
-  const p = handle._particle;
-  deferStrip.defer({ domain: p.domain, source: p.source, ref: p.ref, color: p.color });
-  p.active = false; p.caught = false; _activeCount--;
+  const n = handle._particle;
+  deferStrip.defer({ domain: n.domain, source: n.source, ref: n.ref, color: n.color });
+  n.active = false; n.caught = false;
+  // Find strand and decrement count
+  for (const [, s] of _strands) {
+    if (s.nodes.includes(n)) { s.activeCount--; break; }
+  }
 }
 
 function deferData(data) { deferStrip.defer(data); }

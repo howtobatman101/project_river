@@ -73,7 +73,7 @@ function _assemble(events) {
 
 function createOverlay(opts) {
   if (!_container) return null;
-  const { events, label, laneIndex, laneCount, anchorX, anchorY, onClose } = opts;
+  const { events, label, laneIndex, laneCount, anchorX, anchorY, onClose, onDefer } = opts;
   const id = ++_idSeq;
 
   const el = document.createElement("div");

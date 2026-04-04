@@ -45,10 +45,10 @@ function start(ingestFn) {
     if (!_running) return;
     _sched(() => {
       if (!_running) return;
-      const d = _pick(FAIL), ref = _ref();
-      _ingestFn({ domain: d, ref });
+      const d = _pick(FAIL), ref = _ref(), src = _pick(SOURCES);
+      _ingestFn({ domain: d, ref, source: src });
       const res = d === "alert.open" ? "alert.resolved" : "alert.reset";
-      _sched(() => { if (_running) _ingestFn({ domain: res, ref }); }, 10000, 20000);
+      _sched(() => { if (_running) _ingestFn({ domain: res, ref, source: src }); }, 10000, 20000);
       fail();
     }, 30000, 60000);
   })();
