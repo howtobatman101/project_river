@@ -215,6 +215,39 @@ chatInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendIntent(); }
 });
 
+// ── Catch mechanic — click a particle to freeze and inspect it ─────
+const riverCanvas = $("river-canvas");
+const _caughtHandles = new Map(); // overlayId → particle handle
+
+riverCanvas.addEventListener("click", (e) => {
+  const rect = riverCanvas.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+
+  const hit = river.hitTest(x, y);
+  if (!hit) return;
+
+  // Build a single-event overlay anchored to the caught particle
+  const ts = performance.now();
+  const events = [{ ts, domain: hit.domain || "unknown", source: hit.source, ref: hit.ref || "\u2014" }];
+  const label = `Caught \u00b7 ${hit.domain || "particle"}`;
+
+  const overlayId = probe.createOverlay({
+    events, label,
+    laneIndex: null, laneCount: 1,
+    anchorX: hit.x, anchorY: hit.y,
+    onClose: (id) => {
+      const handle = _caughtHandles.get(id);
+      if (handle) { river.releaseParticle(handle); _caughtHandles.delete(id); }
+    },
+  });
+
+  if (overlayId != null) {
+    _caughtHandles.set(overlayId, hit);
+    recordIntent("catch", { domain: hit.domain, source: hit.source, ref: hit.ref });
+  }
+});
+
 // ── Auto-start demo ────────────────────────────────────────────────
 // River starts in demo mode immediately so the surface is alive.
 // When a real source connects via source.connectSSE/WS, switch to live.

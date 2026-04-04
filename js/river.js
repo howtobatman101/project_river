@@ -1,5 +1,4 @@
-// river.js — canvas visualization + event ring buffer for probing.
-
+// river.js — canvas particle engine + ring buffer + catch mechanic.
 const POOL_SIZE = 300;
 const RING_SIZE = 500;
 const MAX_ACTIVE = 250;
@@ -23,26 +22,16 @@ const EVENT_MAP = {
 
 const RESOLVE_EVENTS = new Set(["incident.resolved", "circuit_breaker.reset"]);
 const DEFAULT_FLOW = { type: "flow", color: "#4A5E84", radius: [2, 2], maxLife: 150 };
-let _canvas = null;
-let _ctx = null;
-let _raf = null;
-let _alive = false;    // particles updating (always, once started)
-let _visible = false;  // canvas rendering (only when river page active)
-let _tickTimer = null;
-let _demo = false;
-let _demoTimers = [];
-let _lastEventTime = 0;
-let _intensity = 0; // 0=idle, 1=burst. Drives velocity, brightness, turbulence.
-let _ambientTimer = null;
-let _width = 0;
-let _height = 0;
-let _observer = null;
+let _canvas = null, _ctx = null, _raf = null;
+let _alive = false, _visible = false, _tickTimer = null;
+let _demo = false, _demoTimers = [], _lastEventTime = 0;
+let _intensity = 0, _ambientTimer = null;
+let _width = 0, _height = 0, _observer = null;
 
 const _pool = [];
 let _activeCount = 0;
 function _maxActive() { return _width < 600 ? MAX_ACTIVE_MOBILE : MAX_ACTIVE; }
 
-// Source lanes — each source_id gets a horizontal band. Lanes emerge from data.
 const _lanes = new Map();
 let _laneCount = 0;
 function _lane(src) {
@@ -50,11 +39,8 @@ function _lane(src) {
   if (!_lanes.has(src)) { _lanes.set(src, _laneCount); _laneCount++; }
   return _lanes.get(src);
 }
-
-// Ring buffer — stores raw events for probing
 const _ring = new Array(RING_SIZE);
 let _ringHead = 0, _ringCount = 0;
-
 function _ringPush(event) {
   _ring[_ringHead] = { ts: performance.now(), domain: event.domain, source: event.source ?? null, ref: event.ref ?? null };
   _ringHead = (_ringHead + 1) % RING_SIZE;
@@ -76,12 +62,12 @@ function probe(filter = {}) {
 }
 
 function getLanes() { return new Map(_lanes); }
-
 function _createParticle() {
   return { active: false, x: 0, y: 0, vx: 0, vy: 0, radius: 2, baseRadius: 2,
     color: "#fff", alpha: 1, life: 0, maxLife: 180, type: "flow", ref: null, age: 0,
     trail: new Float32Array(TRAIL_LEN * 2), trailIdx: 0,
-    fadeOut: false, fadeLife: 0, fadeMax: 0 };
+    fadeOut: false, fadeLife: 0, fadeMax: 0,
+    caught: false, domain: null, source: null };
 }
 
 function _initPool() {
@@ -96,7 +82,7 @@ function _acquire() {
     let oldest = null, oldestAge = -1;
     for (let i = 0; i < POOL_SIZE; i++) {
       const p = _pool[i];
-      if (p.active && p.type === "flow" && p.age > oldestAge) { oldest = p; oldestAge = p.age; }
+      if (p.active && p.type === "flow" && !p.caught && p.age > oldestAge) { oldest = p; oldestAge = p.age; }
     }
     if (oldest) { oldest.active = false; _activeCount--; return oldest; }
   }
@@ -110,6 +96,7 @@ function _resetParticle(p, type, spec, ref) {
   p.color = spec?.color ?? "#4A5E84";  p.ref = ref;  p.age = 0;
   p.fadeOut = false;  p.trailIdx = 0;  p.trail.fill(0);
   p.life = spec?.maxLife ?? 200;  p.maxLife = p.life;
+  p.caught = false;  p.domain = null;  p.source = null;
   _activeCount++;
 }
 
@@ -119,11 +106,12 @@ function _ensureDimensions() {
   return _width > 0 && _height > 0;
 }
 
-function _spawnFlow(spec, ref, source) {
+function _spawnFlow(spec, ref, source, domain) {
   if (!_ensureDimensions()) return;
   const p = _acquire();
   if (!p) return;
   _resetParticle(p, "flow", spec, ref);
+  p.domain = domain ?? null;  p.source = source ?? null;
   p.radius *= (1 + _intensity * 0.4);  p.baseRadius = p.radius;
   p.x = -p.radius;
   const li = _lane(source);
@@ -138,11 +126,12 @@ function _spawnFlow(spec, ref, source) {
   p.vy = 0;
 }
 
-function _spawnFail(spec, ref) {
+function _spawnFail(spec, ref, domain) {
   if (!_ensureDimensions()) return;
   const p = _acquire();
   if (!p) return;
   _resetParticle(p, "fail", spec, ref);
+  p.domain = domain ?? null;
   p.x = _rand(_width * 0.2, _width * 0.8);
   p.y = _rand(_height * 0.2, _height * 0.8);
   p.alpha = 0.9;  p.life = 0;  p.maxLife = 0;
@@ -175,6 +164,7 @@ function _update() {
   for (let i = 0; i < POOL_SIZE; i++) {
     const p = _pool[i];
     if (!p.active) continue;
+    if (p.caught) continue;  // frozen — skip physics
 
     p.age++;
 
@@ -285,6 +275,25 @@ function _draw() {
     _ctx.beginPath();
     _ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
     _ctx.fill();
+
+    // Caught: bright ring + pulse glow
+    if (p.caught) {
+      const pulse = 0.6 + 0.4 * Math.sin(performance.now() * 0.004);
+      _ctx.globalAlpha = pulse;
+      _ctx.strokeStyle = p.color;
+      _ctx.lineWidth = 1.5;
+      _ctx.beginPath();
+      _ctx.arc(p.x, p.y, p.radius + 6, 0, Math.PI * 2);
+      _ctx.stroke();
+      const grd = _ctx.createRadialGradient(p.x, p.y, p.radius, p.x, p.y, p.radius + 12);
+      grd.addColorStop(0, p.color);
+      grd.addColorStop(1, "transparent");
+      _ctx.globalAlpha = pulse * 0.2;
+      _ctx.fillStyle = grd;
+      _ctx.beginPath();
+      _ctx.arc(p.x, p.y, p.radius + 12, 0, Math.PI * 2);
+      _ctx.fill();
+    }
   }
 
   _ctx.globalAlpha = 1;
@@ -354,18 +363,40 @@ function ingest(event) {
   _lastEventTime = performance.now();
   _intensity = Math.min(1, _intensity + 0.12);
 
-  // Resolution events: fade matching fail particles
   if (RESOLVE_EVENTS.has(event.domain)) {
     _resolveRef(event.ref ?? null);
     return;
   }
 
   const spec = EVENT_MAP[event.domain] ?? DEFAULT_FLOW;
+  const domain = event.domain;
   if (spec.type === "fail") {
-    _spawnFail(spec, event.ref ?? null);
+    _spawnFail(spec, event.ref ?? null, domain);
   } else {
-    _spawnFlow(spec, event.ref ?? null, event.source ?? null);
+    _spawnFlow(spec, event.ref ?? null, event.source ?? null, domain);
   }
 }
 
-export { init, start, stop, show, hide, ingest, resize, probe, getLanes };
+// ── Catch: hit test + freeze ───────────────────────────────────────
+function hitTest(canvasX, canvasY) {
+  let best = null, bestDist = 16;
+  for (let i = 0; i < POOL_SIZE; i++) {
+    const p = _pool[i];
+    if (!p.active || p.type === "ambient" || p.caught) continue;
+    const dx = p.x - canvasX, dy = p.y - canvasY;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    if (dist < bestDist) { best = p; bestDist = dist; }
+  }
+  if (!best) return null;
+  best.caught = true; best.vx = 0; best.vy = 0;
+  best.alpha = 1; best.life = best.maxLife;
+  return { x: best.x, y: best.y, domain: best.domain, source: best.source, ref: best.ref, color: best.color, _particle: best };
+}
+
+function releaseParticle(handle) {
+  if (!handle?._particle) return;
+  const p = handle._particle;
+  p.caught = false; p.fadeOut = true; p.fadeLife = 60; p.fadeMax = 60;
+}
+
+export { init, start, stop, show, hide, ingest, resize, probe, getLanes, hitTest, releaseParticle };

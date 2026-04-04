@@ -73,20 +73,27 @@ function _assemble(events) {
 
 function createOverlay(opts) {
   if (!_container) return null;
-  const { events, label, laneIndex, laneCount } = opts;
+  const { events, label, laneIndex, laneCount, anchorX, anchorY, onClose } = opts;
   const id = ++_idSeq;
 
   const el = document.createElement("div");
   el.className = "probe-overlay";
   el.dataset.probeId = id;
 
-  // Position: Y by lane, X at right third of canvas
+  // Position: anchor point (caught particle) or lane-based fallback
   const containerRect = _container.getBoundingClientRect();
-  const xPos = Math.max(20, containerRect.width * 0.6);
-  let yPos = 20;
-  if (laneIndex != null && laneCount > 0) {
-    const bandH = containerRect.height / laneCount;
-    yPos = laneIndex * bandH + bandH * 0.15;
+  let xPos, yPos;
+  if (anchorX != null && anchorY != null) {
+    // Place overlay to the right of the particle, clamped to container
+    xPos = Math.min(anchorX + 20, containerRect.width - 260);
+    yPos = Math.max(10, Math.min(anchorY - 30, containerRect.height - 120));
+  } else {
+    xPos = Math.max(20, containerRect.width * 0.6);
+    yPos = 20;
+    if (laneIndex != null && laneCount > 0) {
+      const bandH = containerRect.height / laneCount;
+      yPos = laneIndex * bandH + bandH * 0.15;
+    }
   }
   el.style.left = `${xPos}px`;
   el.style.top = `${yPos}px`;
@@ -100,20 +107,22 @@ function createOverlay(opts) {
 
   el.querySelector(".probe-close").addEventListener("click", () => removeOverlay(id));
   _container.appendChild(el);
-  _overlays.set(id, el);
+  _overlays.set(id, { el, onClose });
   return id;
 }
 
 function removeOverlay(id) {
-  const el = _overlays.get(id);
-  if (!el) return;
+  const entry = _overlays.get(id);
+  if (!entry) return;
+  const el = entry.el ?? entry; // backwards compat
+  if (entry.onClose) entry.onClose(id);
   el.style.opacity = "0";
   el.style.transition = "opacity 0.2s";
   setTimeout(() => { el.remove(); _overlays.delete(id); }, 200);
 }
 
 function clearOverlays() {
-  for (const [id] of _overlays) removeOverlay(id);
+  for (const id of [..._overlays.keys()]) removeOverlay(id);
 }
 
 export { init, createOverlay, removeOverlay, clearOverlays };
