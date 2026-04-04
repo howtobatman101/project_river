@@ -8,19 +8,19 @@ const IDLE_THRESHOLD_MS = 5000;
 const AMBIENT_INTERVAL_MS = 800;
 
 const EVENT_MAP = {
-  "webhook.received":        { type: "flow", color: "#1F5EFF", radius: [2, 3.5], maxLife: 180 },
-  "delivery.success":        { type: "flow", color: "#22c55e", radius: [1.5, 2.5], maxLife: 120 },
-  "delivery.failed":         { type: "fail", color: "#ff3c6e", radius: [2.5, 4], maxLife: 0   },
-  "delivery.metrics":        { type: "flow", color: "#1F5EFF", radius: [2, 3],   maxLife: 180 },
-  "delivery.latency":        { type: "flow", color: "#7b4fff", radius: [2, 3],   maxLife: 120 },
-  "enforcement.changed":     { type: "flow", color: "#b07d2a", radius: [2.5, 3], maxLife: 90  },
-  "enforcement.nominal":     { type: "flow", color: "#4A5E84", radius: [2, 2.5], maxLife: 100 },
-  "incident.opened":         { type: "fail", color: "#ff3c6e", radius: [5, 8],   maxLife: 0   },
-  "circuit_breaker.tripped": { type: "fail", color: "#b07d2a", radius: [4, 6],   maxLife: 0   },
-  "delivery.anomaly":        { type: "fail", color: "#ff3c6e", radius: [3, 5],   maxLife: 0   },
+  "flow.ingest":   { type: "flow", color: "#1F5EFF", radius: [2, 3.5], maxLife: 180 },
+  "flow.complete": { type: "flow", color: "#22c55e", radius: [1.5, 2.5], maxLife: 120 },
+  "flow.failed":   { type: "fail", color: "#ff3c6e", radius: [2.5, 4], maxLife: 0   },
+  "flow.metric":   { type: "flow", color: "#1F5EFF", radius: [2, 3],   maxLife: 180 },
+  "flow.latency":  { type: "flow", color: "#7b4fff", radius: [2, 3],   maxLife: 120 },
+  "state.shift":   { type: "flow", color: "#b07d2a", radius: [2.5, 3], maxLife: 90  },
+  "state.steady":  { type: "flow", color: "#4A5E84", radius: [2, 2.5], maxLife: 100 },
+  "alert.open":    { type: "fail", color: "#ff3c6e", radius: [5, 8],   maxLife: 0   },
+  "alert.trip":    { type: "fail", color: "#b07d2a", radius: [4, 6],   maxLife: 0   },
+  "alert.anomaly": { type: "fail", color: "#ff3c6e", radius: [3, 5],   maxLife: 0   },
 };
 
-const RESOLVE_EVENTS = new Set(["incident.resolved", "circuit_breaker.reset"]);
+const RESOLVE_EVENTS = new Set(["alert.resolved", "alert.reset"]);
 const DEFAULT_FLOW = { type: "flow", color: "#4A5E84", radius: [2, 2], maxLife: 150 };
 let _canvas = null, _ctx = null, _raf = null;
 let _alive = false, _visible = false, _tickTimer = null;

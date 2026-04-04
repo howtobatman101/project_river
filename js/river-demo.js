@@ -1,7 +1,7 @@
 // river-demo.js — synthetic event generator for River demo mode.
 
-const FLOW = ["delivery.metrics","delivery.metrics","delivery.metrics","delivery.latency","delivery.latency","enforcement.changed"];
-const FAIL = ["incident.opened","circuit_breaker.tripped","delivery.anomaly"];
+const FLOW = ["flow.metric","flow.metric","flow.metric","flow.latency","flow.latency","state.shift"];
+const FAIL = ["alert.open","alert.trip","alert.anomaly"];
 const SOURCES = ["src_alpha", "src_beta", "src_gamma"];
 
 let _timers = [];
@@ -25,7 +25,7 @@ function start(ingestFn) {
     if (!_running) return;
     const src = _pick(SOURCES), ref = _ref();
     _ingestFn({ domain: _pick(FLOW), ref, source: src });
-    const outcome = Math.random() < 0.92 ? "delivery.success" : "delivery.failed";
+    const outcome = Math.random() < 0.92 ? "flow.complete" : "flow.failed";
     _sched(() => { if (_running) _ingestFn({ domain: outcome, ref: "del_" + ref, source: src }); }, 200, 800);
     _sched(tick, 300, 700);
   })();
@@ -47,7 +47,7 @@ function start(ingestFn) {
       if (!_running) return;
       const d = _pick(FAIL), ref = _ref();
       _ingestFn({ domain: d, ref });
-      const res = d === "incident.opened" ? "incident.resolved" : "circuit_breaker.reset";
+      const res = d === "alert.open" ? "alert.resolved" : "alert.reset";
       _sched(() => { if (_running) _ingestFn({ domain: res, ref }); }, 10000, 20000);
       fail();
     }, 30000, 60000);

@@ -38,8 +38,8 @@ function _assembleSummary(events) {
   let successes = 0, failures = 0;
   for (const e of events) {
     byDomain[e.domain] = (byDomain[e.domain] ?? 0) + 1;
-    if (e.domain === "delivery.success" || e.domain === "webhook.received") successes++;
-    if (e.domain === "delivery.failed" || e.domain === "delivery.anomaly") failures++;
+    if (e.domain.includes("complete") || e.domain.includes("ingest")) successes++;
+    if (e.domain.includes("failed") || e.domain.includes("anomaly")) failures++;
   }
   const span = events.length > 1
     ? `${_fmtTime(events[0].ts)} — ${_fmtTime(events[events.length - 1].ts)}`
