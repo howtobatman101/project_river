@@ -276,6 +276,100 @@ body::after {
 .probe-stat-value.success { color: #22c55e; }
 .probe-stat-value.fail { color: var(--accent2); }
 
+/* ── Delivery detail overlay ─────────────────────────────────────── */
+.probe-status-chain {
+  display: flex; align-items: center; gap: 6px;
+  margin-bottom: 10px; flex-wrap: wrap;
+}
+.probe-status-step {
+  font-size: 0.58rem; letter-spacing: 0.06em;
+  opacity: 0.3; color: var(--dim);
+  font-family: var(--mono);
+}
+.probe-status-step.active { opacity: 1; }
+.probe-status-step.step-ingested.active { color: #4a7aff; }
+.probe-status-step.step-queued.active { color: #7a9cc0; }
+.probe-status-step.step-attempted.active { color: #f0a020; }
+.probe-status-step.step-succeeded.active { color: #4acc88; }
+.probe-status-step.step-failed.active { color: #e05050; }
+.probe-status-sep { opacity: 0.3; color: var(--dim); font-size: 0.58rem; }
+
+.probe-detail-row {
+  display: flex; justify-content: space-between;
+  padding: 0.25rem 0;
+  border-bottom: 1px solid rgba(30, 50, 88, 0.3);
+}
+.probe-detail-row:last-child { border-bottom: none; }
+.probe-detail-key { color: var(--dim); font-size: 0.65rem; }
+.probe-detail-val { color: var(--bright); font-size: 0.65rem; font-weight: 700; text-align: right; }
+
+.probe-payload {
+  font-family: var(--mono); font-size: 0.52rem;
+  color: #7a9cc0; margin-top: 8px;
+  word-break: break-all; max-height: 60px;
+  overflow: hidden; line-height: 1.5;
+  padding: 4px 6px;
+  background: rgba(30, 50, 88, 0.15);
+  border-radius: 2px;
+}
+
+/* ── Drill-down interactive elements ─────────────────────────────── */
+.drill-clickable { cursor: pointer; transition: background 0.15s; }
+.drill-clickable:hover { background: rgba(31, 94, 255, 0.08); }
+
+.drill-back {
+  font-size: 0.62rem; color: var(--accent); cursor: pointer;
+  padding: 0.3rem 0; margin-bottom: 0.4rem;
+  border-bottom: 1px solid rgba(30, 50, 88, 0.3);
+  transition: color 0.15s;
+}
+.drill-back:hover { color: var(--bright); }
+
+.drill-section-label {
+  font-size: 0.58rem; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--dim); margin: 8px 0 4px; padding-top: 6px;
+  border-top: 1px solid rgba(30, 50, 88, 0.3);
+}
+.drill-section-label:first-child { border-top: none; margin-top: 0; }
+
+.drill-attempt {
+  display: flex; align-items: center; gap: 8px;
+  padding: 3px 0; font-size: 0.62rem;
+}
+.drill-attempt.ok .drill-attempt-status { color: #22c55e; }
+.drill-attempt.err .drill-attempt-status { color: var(--accent2); }
+.drill-attempt-num { color: var(--dim); min-width: 24px; }
+.drill-attempt-status { font-weight: 700; min-width: 28px; }
+.drill-attempt-latency { color: var(--text); }
+.drill-attempt-error { color: var(--accent2); font-size: 0.58rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 160px; }
+
+/* ── Chat response in overlay ────────────────────────────────────── */
+.probe-chat-response {
+  margin-top: 8px; padding-top: 8px;
+  border-top: 1px solid rgba(30, 50, 88, 0.4);
+}
+.probe-chat-q {
+  font-size: 0.62rem; color: var(--accent); font-style: italic;
+  margin-bottom: 4px;
+}
+.probe-chat-a {
+  font-size: 0.65rem; color: var(--text); line-height: 1.5;
+}
+
+/* ── Incident detail steps ───────────────────────────────────────── */
+.probe-incident-step {
+  font-size: 0.58rem; letter-spacing: 0.06em;
+  opacity: 0.3; color: var(--dim); font-family: var(--mono);
+}
+.probe-incident-step.active { opacity: 1; }
+.probe-incident-step.step-opened.active { color: #e05050; }
+.probe-incident-step.step-tripped.active { color: #f0a020; }
+.probe-incident-step.step-reset.active { color: #7a9cc0; }
+.probe-incident-step.step-resolved.active { color: #4acc88; }
+
+.probe-detail-val.severity-critical { color: #e05050; font-weight: 700; }
+.probe-detail-val.severity-warn { color: #f0a020; }
+
 /* ── Assembly overlay ────────────────────────────────────────────── */
 .probe-overlay.assembly { min-width: 340px; max-width: 420px; max-height: 70vh; overflow-y: auto; }
 
@@ -379,8 +473,9 @@ body::after {
   background: rgba(34, 197, 94, 0.1);
   color: #22c55e;
   cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
+  transition: background 0.15s, border-color 0.15s, opacity 0.2s;
   flex-shrink: 0;
+  opacity: 0; pointer-events: none;
 }
 
 .timebar-live:hover {
@@ -398,6 +493,7 @@ body::after {
   border-color: rgba(31, 94, 255, 0.3);
   background: rgba(31, 94, 255, 0.1);
   animation: none;
+  opacity: 1; pointer-events: auto;
 }
 
 @keyframes live-pulse {
@@ -410,7 +506,273 @@ body::after {
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
 
+/* ═══════════════════════════════════════════════════════════════════
+   ASSEMBLY PANELS — self-assembling data surfaces
+   ═══════════════════════════════════════════════════════════════════ */
+
+.assembly-panel {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  width: 380px;
+  background: rgba(10, 14, 28, 0.88);
+  backdrop-filter: blur(12px);
+  border-right: 1px solid rgba(31, 94, 255, 0.15);
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  opacity: 0;
+  transform: translateX(-12px);
+  transition: opacity 0.3s ease, transform 0.3s ease;
+  overflow: hidden;
+}
+
+.assembly-panel.active {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+.assembly-panel.pinned {
+  border-color: rgba(123, 79, 255, 0.3);
+}
+
+/* ── Header ─────────────────────────────────────────────────────── */
+.assembly-header {
+  padding: 0.5rem 0.7rem;
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-shrink: 0;
+  background: rgba(10, 14, 28, 0.6);
+}
+
+.assembly-name {
+  display: inline-block;
+  background: rgba(31, 94, 255, 0.12);
+  border: 1px solid rgba(31, 94, 255, 0.25);
+  padding: 1px 5px;
+  border-radius: 2px;
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  margin-right: 6px;
+  font-weight: 700;
+}
+
+.assembly-panel.pinned .assembly-name {
+  background: rgba(123, 79, 255, 0.12);
+  border-color: rgba(123, 79, 255, 0.3);
+  color: var(--accent3);
+}
+
+.assembly-title {
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.assembly-actions {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.assembly-pin, .assembly-close {
+  background: none;
+  border: none;
+  color: var(--dim);
+  cursor: pointer;
+  font-size: 0.9rem;
+  padding: 0 4px;
+  line-height: 1;
+  transition: color 0.15s;
+}
+
+.assembly-pin:hover { color: var(--accent3); }
+.assembly-close:hover { color: var(--accent2); }
+.assembly-panel.pinned .assembly-pin { color: var(--accent3); }
+
+/* ── Body sections ──────────────────────────────────────────────── */
+.assembly-body {
+  overflow-y: auto;
+  padding: 0.5rem 0.7rem;
+  font-size: 0.75rem;
+}
+
+.assembly-left-body {
+  flex: 1;
+  min-height: 0;
+}
+
+.assembly-right-body {
+  flex: 1;
+  min-height: 0;
+  border-top: 1px solid rgba(31, 94, 255, 0.2);
+  background: rgba(16, 24, 40, 0.5);
+}
+
+/* When right panel is active, split 50/50 */
+.assembly-panel.has-right .assembly-left-body {
+  flex: 0 0 45%;
+  max-height: 45%;
+  border-bottom: 1px solid rgba(31, 94, 255, 0.15);
+}
+
+.assembly-panel.has-right .assembly-right-body {
+  flex: 1;
+}
+
+/* ── Assembly rows ──────────────────────────────────────────────── */
+.assembly-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0.3rem 0;
+  border-bottom: 1px solid rgba(30, 50, 88, 0.25);
+  font-size: 0.68rem;
+  opacity: 0;
+  transform: translateX(-8px);
+  animation: row-in 0.15s ease forwards;
+  cursor: default;
+}
+
+.assembly-row.drill-clickable {
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.assembly-row.drill-clickable:hover {
+  background: rgba(31, 94, 255, 0.06);
+}
+
+.assembly-row.row-active {
+  background: rgba(31, 94, 255, 0.1);
+  border-left: 2px solid var(--accent);
+  padding-left: 6px;
+}
+
+@keyframes row-in {
+  to { opacity: 1; transform: translateX(0); }
+}
+
+.status-indicator {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.ar-time { color: var(--dim); font-size: 0.6rem; min-width: 52px; }
+.ar-id { color: var(--accent); font-weight: 700; min-width: 56px; }
+.ar-source { color: var(--dim); font-size: 0.6rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ar-ep { color: var(--text); font-size: 0.6rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ar-status { color: var(--dim); font-size: 0.58rem; text-transform: uppercase; letter-spacing: 0.06em; margin-left: auto; }
+.ar-name { color: var(--text); font-weight: 700; }
+.ar-url { color: var(--dim); font-size: 0.58rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.ar-env { color: var(--dim); font-size: 0.56rem; text-transform: uppercase; letter-spacing: 0.08em; }
+.ar-type { color: var(--accent3); font-size: 0.6rem; }
+.ar-provider { color: var(--dim); font-size: 0.6rem; }
+.ar-title { color: var(--text); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ar-action { color: var(--accent); font-size: 0.62rem; }
+.ar-actor { color: var(--dim); font-size: 0.6rem; }
+.ar-resource { color: var(--dim); font-size: 0.58rem; margin-left: auto; }
+
+/* ── Topology rows ──────────────────────────────────────────────── */
+.topology-row { gap: 6px; }
+.topo-src { color: var(--accent3); font-weight: 700; }
+.topo-arrow { font-size: 0.72rem; }
+.topo-arrow.topo-active { color: #22c55e; }
+.topo-arrow.topo-inactive { color: var(--dim); opacity: 0.4; }
+.topo-ep { color: var(--accent); font-weight: 700; }
+.topo-status { font-size: 0.56rem; text-transform: uppercase; color: var(--dim); margin-left: auto; }
+
+/* ── Mini-card grid (batch) ─────────────────────────────────────── */
+.assembly-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  gap: 6px;
+  padding: 4px 0;
+}
+
+.assembly-mini-card {
+  padding: 6px 8px;
+  border: 1px solid rgba(31, 94, 255, 0.15);
+  border-radius: 3px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.assembly-mini-card:hover {
+  border-color: var(--accent);
+  background: rgba(31, 94, 255, 0.06);
+}
+
+.mc-ref { font-size: 0.58rem; color: var(--accent); font-weight: 700; }
+.mc-status { font-size: 0.52rem; text-transform: uppercase; letter-spacing: 0.06em; }
+.mc-ok { color: #22c55e; }
+.mc-err { color: var(--accent2); }
+
+/* ── Quota bar ──────────────────────────────────────────────────── */
+.quota-bar-wrap {
+  height: 6px;
+  background: rgba(74, 94, 132, 0.15);
+  border-radius: 3px;
+  margin: 8px 0;
+  overflow: hidden;
+}
+
+.quota-bar {
+  height: 100%;
+  border-radius: 3px;
+  transition: width 0.5s ease;
+}
+
+/* ── Assembly loading/empty ─────────────────────────────────────── */
+.assembly-empty {
+  color: var(--dim);
+  font-style: italic;
+  padding: 1rem 0;
+  text-align: center;
+  font-size: 0.72rem;
+}
+
+/* reuse existing assembly-loading animation */
+
+/* ── Expanded payload in assembly ───────────────────────────────── */
+.assembly-payload {
+  max-height: 180px;
+  overflow-y: auto;
+  font-size: 0.56rem;
+}
+
+/* ── Metrics canvas ─────────────────────────────────────────────── */
+.metrics-canvas {
+  pointer-events: none;
+}
+
 /* ── Responsive ──────────────────────────────────────────────────── */
+@media (max-width: 900px) {
+  .assembly-panel {
+    width: 100% !important;
+    left: 0 !important;
+    border-right: none;
+    border-bottom: 1px solid rgba(31, 94, 255, 0.15);
+    max-height: 60%;
+  }
+  .assembly-panel.has-right .assembly-left-body {
+    flex: 0 0 35%;
+    max-height: 35%;
+  }
+}
+
 @media (max-width: 600px) {
   .chat-overlay {
     right: 8px; left: 8px; bottom: 72px; width: auto; max-height: 60vh;
@@ -418,4 +780,10 @@ body::after {
   .topbar { padding: 0 1rem; }
   .topbar-meta { gap: 0.4rem; font-size: 0.625rem; }
   #clock-display { display: none; }
+
+  .assembly-panel {
+    max-height: 50%;
+  }
+  .assembly-row { font-size: 0.62rem; gap: 4px; }
+  .ar-source, .ar-url { display: none; }
 }

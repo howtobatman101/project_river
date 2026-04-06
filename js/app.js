@@ -7,6 +7,8 @@ import * as demo from "./river-demo.js";
 import * as duerelay from "./duerelay-source.js";
 import * as history from "./history-source.js";
 import { resolveWiki } from "./resolver.js";
+import * as intent from "./intent.js";
+import * as assembly from "./assembly.js";
 
 // ── URL params for Duerelay connection ────────────────────────────
 const _params = new URLSearchParams(window.location.search);
@@ -35,6 +37,7 @@ const trailList   = $("trail-list");
 // ── Init engine ────────────────────────────────────────────────────
 river.init($("river-canvas"));
 probe.init(document.querySelector(".river-wrap"));
+assembly.init(document.querySelector(".river-wrap"));
 source.bind(river.ingest);
 
 // ── Grid background ────────────────────────────────────────────────
@@ -190,14 +193,44 @@ function tryProbe(msg) {
   return true;
 }
 
+// ── Ask about caught node via Ollama ──────────────────────────────
+async function _askAboutNode(question, node, overlayId) {
+  const d = node.domain || "unknown", src = node.source || "", ref = node.ref || "";
+  const meta = node.meta || {};
+  const ctx = `Event: domain=${d}, source=${src}, ref=${ref}. ` +
+    Object.entries(meta).filter(([,v]) => v != null).map(([k,v]) => `${k}=${v}`).join(", ");
+  const prompt = `You are a webhook delivery analyst. Given this event context:\n${ctx}\n\nAnswer concisely (2-3 sentences max): ${question}`;
+
+  setStatus("", "thinking\u2026");
+  try {
+    const r = await fetch("/ollama/api/generate", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model: "llama3.2:1b", prompt, stream: false }),
+    });
+    const data = await r.json();
+    const answer = data.response?.trim() || "no response";
+    probe.appendToOverlay(overlayId, `<div class="probe-chat-q">${_escHtml(question)}</div><div class="probe-chat-a">${_escHtml(answer)}</div>`);
+    recordIntent("ask", { question, domain: d });
+    setStatus("done", "answered");
+  } catch (e) {
+    probe.appendToOverlay(overlayId, `<div class="probe-chat-a" style="color:var(--accent2)">ollama unreachable</div>`);
+    setStatus("error", "ollama error");
+  }
+  setTimeout(() => setStatus("", "ready"), 3000);
+}
+
+function _escHtml(s) { return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+
 // ── Send intent ────────────────────────────────────────────────────
 function sendIntent() {
   const msg = chatInput.value.trim();
   if (!msg) return;
+  chatInput.value = "";
 
   const cmd = msg.toLowerCase().replace(/^\//, "").trim();
+
+  // System commands
   if (cmd === "clear" || cmd === "dismiss") {
-    chatInput.value = "";
     probe.clearOverlays();
     setStatus("done", "cleared");
     setTimeout(() => setStatus("", "ready"), 2000);
@@ -205,13 +238,11 @@ function sendIntent() {
   }
 
   if (cmd === "demo") {
-    chatInput.value = "";
     if (STATE.mode !== "demo") { duerelay.stop(); river.clearStrands(); startDemo(); }
     return;
   }
 
   if (cmd === "wiki" || cmd === "wikipedia" || cmd === "live" || cmd === "connect") {
-    chatInput.value = "";
     const srcId = _autoSourceId || _duerelaySourceId;
     const epId  = _autoEndpoint;
     const srcKey = _autoKey || _duerelayKey;
@@ -228,24 +259,161 @@ function sendIntent() {
       ? "wikipedia · en de fr · via duerelay"
       : "duerelay";
     startLive(label);
-    setStatus("flowing", "connecting to duerelay…");
+    setStatus("flowing", "connecting to duerelay\u2026");
     setTimeout(() => setStatus("", "ready"), 5000);
     return;
   }
 
-  const probed = tryProbe(msg);
-  if (probed) { chatInput.value = ""; return; }
+  // ── Intent router ────────────────────────────────────────────────
+  const parsed = intent.parse(msg);
+  if (parsed) {
+    _routeIntent(parsed, msg);
+    return;
+  }
 
-  // In wiki mode, treat any input as a topic to assemble
+  // Fallback: probe parser (existing behavior)
+  if (tryProbe(msg)) return;
+
+  // Ask about caught node via Ollama
+  if (_lastCaughtNode && _lastCaughtOverlayId) {
+    _askAboutNode(msg, _lastCaughtNode, _lastCaughtOverlayId);
+    return;
+  }
+
+  // Wiki mode fallback
   if (STATE.mode === "live") {
-    chatInput.value = "";
     _assembleWiki(msg, "enwiki", null, null, null);
     return;
   }
 
-  setStatus("", "type 'wiki' to connect, or probe the river directly");
-  chatInput.value = "";
+  setStatus("", "catch a node first, or probe the river");
   setTimeout(() => setStatus("", "ready"), 3000);
+}
+
+async function _routeIntent(parsed, rawMsg) {
+  const { type, params } = parsed;
+  setStatus("", "assembling\u2026");
+
+  try {
+    let name = null;
+    switch (type) {
+      // ── Assembly management ──────────────────────────────────────
+      case "clearall":
+        assembly.clearAll();
+        probe.clearOverlays();
+        setStatus("done", "all cleared");
+        recordIntent("clearall", {});
+        setTimeout(() => setStatus("", "ready"), 2000);
+        return;
+
+      case "clear_one":
+        if (assembly.clearOne(params.name)) {
+          setStatus("done", `cleared ${params.name}`);
+        } else {
+          setStatus("error", `${params.name} not found`);
+        }
+        recordIntent("clear", params);
+        setTimeout(() => setStatus("", "ready"), 2000);
+        return;
+
+      case "pin":
+        assembly.togglePin(params.name);
+        setStatus("done", `toggled pin ${params.name}`);
+        recordIntent("pin", params);
+        setTimeout(() => setStatus("", "ready"), 2000);
+        return;
+
+      case "unpin":
+        assembly.togglePin(params.name);
+        setStatus("done", `unpinned ${params.name}`);
+        recordIntent("unpin", params);
+        setTimeout(() => setStatus("", "ready"), 2000);
+        return;
+
+      case "compare":
+        // TODO: cross-assembly analysis via Ollama
+        setStatus("", `compare ${params.a} vs ${params.b} \u2014 coming soon`);
+        recordIntent("compare", params);
+        setTimeout(() => setStatus("", "ready"), 3000);
+        return;
+
+      case "analyze":
+        // TODO: pattern analysis via Ollama
+        setStatus("", `analyzing ${params.name} \u2014 coming soon`);
+        recordIntent("analyze", params);
+        setTimeout(() => setStatus("", "ready"), 3000);
+        return;
+
+      // ── Data assemblies ──────────────────────────────────────────
+      case "events":
+        name = await assembly.assembleEventList(params);
+        break;
+
+      case "event_detail":
+        name = await assembly.assembleEventDetail(params);
+        break;
+
+      case "deliveries":
+        name = await assembly.assembleDeliveries(params);
+        break;
+
+      case "batch":
+        name = await assembly.assembleBatch(params);
+        break;
+
+      case "endpoints":
+        name = await assembly.assembleEndpoints();
+        break;
+
+      case "endpoint_detail":
+        name = await assembly.assembleEndpoints();  // list first, then they click
+        break;
+
+      case "sources":
+        name = await assembly.assembleSources();
+        break;
+
+      case "topology":
+        name = await assembly.assembleTopology();
+        break;
+
+      case "incidents":
+        name = await assembly.assembleIncidents(params);
+        break;
+
+      case "metrics":
+        name = await assembly.assembleMetrics(params);
+        break;
+
+      case "quota":
+        name = await assembly.assembleQuota();
+        break;
+
+      case "audit":
+        name = await assembly.assembleAudit(params);
+        break;
+
+      case "diagnostics":
+        name = await assembly.assembleDiagnostics(params);
+        break;
+
+      case "probe":
+        tryProbe(rawMsg);
+        return;
+
+      default:
+        setStatus("", "unknown intent");
+        setTimeout(() => setStatus("", "ready"), 2000);
+        return;
+    }
+
+    recordIntent(type, { ...params, assembly: name });
+    setStatus("done", name ? `assembled \u00b7 ${name}` : "assembled");
+    setTimeout(() => setStatus("", "ready"), 3000);
+  } catch (e) {
+    setStatus("error", e.message || "assembly failed");
+    setTimeout(() => setStatus("", "ready"), 4000);
+  }
 }
 
 sendBtn.addEventListener("click", sendIntent);
@@ -290,6 +458,8 @@ async function _assembleWiki(title, wikiId, anchorX, anchorY, particleHandle) {
 // ── Catch mechanic — click a particle to freeze and inspect it ─────
 const riverCanvas = $("river-canvas");
 const _caughtHandles = new Map(); // overlayId → particle handle
+let _lastCaughtNode = null;
+let _lastCaughtOverlayId = null;
 
 riverCanvas.addEventListener("click", (e) => {
   const rect = riverCanvas.getBoundingClientRect();
@@ -324,10 +494,13 @@ riverCanvas.addEventListener("click", (e) => {
   const overlayId = probe.createOverlay({
     events, label, laneIndex: null, laneCount: 1,
     anchorX: hit.x, anchorY: hit.y,
-    onClose: (id) => { const h = _caughtHandles.get(id); if (h) { river.releaseParticle(h); _caughtHandles.delete(id); } },
-    onDefer: (id) => { const h = _caughtHandles.get(id); if (h) { river.deferParticle(h); _caughtHandles.delete(id); recordIntent("defer", { domain: h.domain, source: h.source }); } },
+    node: hit,
+    onClose: (id) => { const h = _caughtHandles.get(id); if (h) { river.releaseParticle(h); _caughtHandles.delete(id); } if (id === _lastCaughtOverlayId) { _lastCaughtNode = null; _lastCaughtOverlayId = null; } },
+    onDefer: (id) => { const h = _caughtHandles.get(id); if (h) { river.deferParticle(h); _caughtHandles.delete(id); recordIntent("defer", { domain: h.domain, source: h.source }); } if (id === _lastCaughtOverlayId) { _lastCaughtNode = null; _lastCaughtOverlayId = null; } },
   });
   if (overlayId != null) _caughtHandles.set(overlayId, hit);
+  _lastCaughtNode = hit;
+  _lastCaughtOverlayId = overlayId;
 });
 
 // ── Recall: re-open a deferred item as a probe overlay ─────────────
