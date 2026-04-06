@@ -1,6 +1,6 @@
 # River
 
-Duerelay's data interaction surface. Not a dashboard — a surface where webhook lifecycle data reveals its own structure.
+Duerelay's data interaction surface. Where webhook lifecycle data reveals its own structure.
 
 Events flow left to right as nodes on strands. Light nodes zip across (successful deliveries). Heavy nodes linger (failures, incidents). You reach in.
 

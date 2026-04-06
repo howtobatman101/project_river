@@ -21,7 +21,7 @@ function _mapListenEvent(raw, eventType) {
       domain: "delivery.success",
       ref: raw.event_id || null,
       source: raw.endpoint_id || "duerelay",
-      meta: { http_status: raw.http_status, total_ms: raw.total_ms, attempt_no: raw.attempt_no },
+      meta: { http_status: raw.http_status, latency_ms: raw.latency_ms || raw.total_ms, attempt_no: raw.attempt_no, endpoint: raw.endpoint_url || raw.endpoint_name, payload_preview: raw.payload_preview },
     };
   }
   if (raw?.type === "delivery.retrying") {
@@ -29,7 +29,7 @@ function _mapListenEvent(raw, eventType) {
       domain: "delivery.retrying",
       ref: raw.event_id || null,
       source: raw.endpoint_id || "duerelay",
-      meta: { http_status: raw.http_status, error_code: raw.error_code, attempt_no: raw.attempt_no, max_attempts: raw.max_attempts },
+      meta: { http_status: raw.http_status, error_code: raw.error_code, attempt_no: raw.attempt_no, max_attempts: raw.max_attempts, latency_ms: raw.latency_ms || raw.total_ms, endpoint: raw.endpoint_url || raw.endpoint_name },
     };
   }
   if (raw?.type === "delivery.failed") {
@@ -37,7 +37,7 @@ function _mapListenEvent(raw, eventType) {
       domain: "delivery.failed",
       ref: raw.event_id || null,
       source: raw.endpoint_id || "duerelay",
-      meta: { http_status: raw.http_status, error_code: raw.error_code, attempt_no: raw.attempt_no },
+      meta: { http_status: raw.http_status, error_code: raw.error_code, attempt_no: raw.attempt_no, endpoint: raw.endpoint_url || raw.endpoint_name, payload_preview: raw.payload_preview },
     };
   }
 
@@ -61,7 +61,7 @@ function _mapListenEvent(raw, eventType) {
     domain: "event.ingested",
     ref: raw?.id || raw?.event_key || null,
     source: raw?.source_id || "duerelay",
-    meta: { event_key: raw?.event_key || null },
+    meta: { event_key: raw?.event_key || null, endpoint: raw?.endpoint_name || raw?.endpoint_id, source_name: raw?.source_name },
   };
 }
 
@@ -76,7 +76,7 @@ function _mapSignalEvent(raw, eventType) {
       domain: "incident.opened",
       ref: raw.incident_id || raw.endpoint_id || null,
       source: raw.endpoint_id || "system",
-      meta: { reason: raw.reason, severity: raw.severity },
+      meta: { reason: raw.reason, severity: raw.severity, affected: raw.affected, endpoint: raw.endpoint_name },
     };
   }
   if (type === "incident.resolved") {
@@ -84,6 +84,7 @@ function _mapSignalEvent(raw, eventType) {
       domain: "incident.resolved",
       ref: raw.incident_id || raw.endpoint_id || null,
       source: raw.endpoint_id || "system",
+      meta: { duration_s: raw.duration_s, severity: raw.severity },
     };
   }
   if (type === "circuit_breaker.tripped") {
@@ -91,7 +92,7 @@ function _mapSignalEvent(raw, eventType) {
       domain: "circuit.tripped",
       ref: raw.endpoint_id || null,
       source: raw.endpoint_id || "system",
-      meta: { health: raw.health },
+      meta: { health: raw.health, severity: raw.severity || "critical" },
     };
   }
   if (type === "circuit_breaker.reset") {
@@ -99,6 +100,7 @@ function _mapSignalEvent(raw, eventType) {
       domain: "circuit.reset",
       ref: raw.endpoint_id || null,
       source: raw.endpoint_id || "system",
+      meta: { health: "recovering", duration_s: raw.duration_s },
     };
   }
   if (type === "enforcement.changed") {
