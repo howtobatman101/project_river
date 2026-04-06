@@ -4,10 +4,10 @@
 // Nodes are data points ON the strand, riding parameter t (0→1).
 // Weight drives radius, drag, and label visibility.
 
-const NODE_POOL = 60;
+const NODE_POOL = 120;
 const BASE_RADIUS = 3;
 const MAX_RADIUS = 14;
-const BASE_SPEED = 0.004;     // t units per frame (~4s transit at 60fps)
+const BASE_SPEED = 0.002;     // t units per frame (~8s transit at 60fps)
 const DRAG_FACTOR = 0.7;      // heavy nodes move at speed * (1 - weight * DRAG)
 const LABEL_THRESHOLD = 0.5;  // weight above which label is drawn
 const STRAND_WIDTH = 1.5;     // base wire thickness
@@ -30,7 +30,7 @@ function _createNode() {
   return {
     active: false, t: 0, speed: BASE_SPEED,
     weight: 0, radius: BASE_RADIUS, color: "#fff", alpha: 1,
-    domain: null, source: null, ref: null,
+    domain: null, source: null, ref: null, meta: null,
     caught: false, fadeOut: false, fadeLife: 0, fadeMax: 0,
     cx: 0, cy: 0,
   };
@@ -97,6 +97,7 @@ function spawnNode(strand, event, weight, color) {
   n.domain = event.domain ?? null;
   n.source = event.source ?? null;
   n.ref = event.ref ?? null;
+  n.meta = event.meta ?? null;
   n.caught = false;
   n.fadeOut = false;
   n.fadeLife = 0;

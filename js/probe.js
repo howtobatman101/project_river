@@ -26,11 +26,22 @@ function _assembleEmpty() {
 }
 
 function _assembleCards(events) {
-  return events.map(e => `<div class="probe-card">
+  return events.map(e => {
+    let html = `<div class="probe-card">
     <span class="probe-card-time">${_fmtTime(e.ts)}</span>
     <div class="probe-card-domain">${_escHtml(e.domain)}</div>
-    <div class="probe-card-ref">${_escHtml(e.ref ?? "—")}</div>
-  </div>`).join("");
+    <div class="probe-card-ref">${_escHtml(e.ref ?? "—")}</div>`;
+    if (e.meta && typeof e.meta === "object") {
+      html += `<div class="probe-card-meta">`;
+      for (const [k, v] of Object.entries(e.meta)) {
+        if (v == null) continue;
+        html += `<div class="probe-meta-row"><span class="probe-meta-key">${_escHtml(k)}</span><span class="probe-meta-val">${_escHtml(String(v))}</span></div>`;
+      }
+      html += `</div>`;
+    }
+    html += `</div>`;
+    return html;
+  }).join("");
 }
 
 function _assembleSummary(events) {
@@ -123,6 +134,97 @@ function createOverlay(opts) {
   return id;
 }
 
+// ── Assembly overlay — rich resolved content ──────────────────────────────
+
+function _assembleRich(data) {
+  if (!data.extract && !data.thumbnail && !data.related?.length) {
+    return `<div class="assembly-empty">nothing found</div>`;
+  }
+  let html = "";
+  if (data.source) {
+    html += `<div class="assembly-source">${_escHtml(data.source)}</div>`;
+  }
+  html += `<div class="assembly-hero">`;
+  if (data.thumbnail) {
+    html += `<img class="assembly-thumb" src="${_escHtml(data.thumbnail)}" alt="" />`;
+  }
+  html += `<div class="assembly-text">`;
+  if (data.description) {
+    html += `<div class="assembly-desc">${_escHtml(data.description)}</div>`;
+  }
+  if (data.extract) {
+    html += `<div class="assembly-extract">${_escHtml(data.extract)}</div>`;
+  }
+  html += `</div></div>`;
+
+  if (data.related?.length) {
+    html += `<div class="assembly-related"><div class="assembly-related-header">Related</div>`;
+    for (const r of data.related) {
+      html += `<div class="assembly-related-item" data-title="${_escHtml(r.title)}">`;
+      if (r.thumbnail) html += `<img class="assembly-related-thumb" src="${_escHtml(r.thumbnail)}" />`;
+      html += `<div class="assembly-related-text"><span class="assembly-related-name">${_escHtml(r.title)}</span>`;
+      if (r.description) html += `<span class="assembly-related-desc">${_escHtml(r.description)}</span>`;
+      html += `</div></div>`;
+    }
+    html += `</div>`;
+  }
+  return html;
+}
+
+function createAssembly(opts) {
+  if (!_container) return null;
+  const { title, anchorX, anchorY, onClose, onDefer, onRelated } = opts;
+  const id = ++_idSeq;
+
+  const el = document.createElement("div");
+  el.className = "probe-overlay assembly";
+  el.dataset.probeId = id;
+
+  const containerRect = _container.getBoundingClientRect();
+  const xPos = anchorX != null ? Math.min(anchorX + 20, containerRect.width - 400) : Math.max(20, containerRect.width * 0.3);
+  const yPos = anchorY != null ? Math.max(10, Math.min(anchorY - 30, containerRect.height - 200)) : 40;
+  el.style.left = `${xPos}px`;
+  el.style.top = `${yPos}px`;
+
+  const deferBtn = onDefer ? `<button class="probe-defer" data-probe-id="${id}" title="Defer">\u2192</button>` : "";
+  el.innerHTML = `<div class="probe-header">
+    <span>Assembling \u00b7 ${_escHtml(title)}</span>
+    <span class="probe-actions">${deferBtn}<button class="probe-close" data-probe-id="${id}">&times;</button></span>
+  </div>
+  <div class="probe-body assembly-body"><div class="assembly-loading">reaching in\u2026</div></div>`;
+
+  el.querySelector(".probe-close").addEventListener("click", () => removeOverlay(id));
+  const deferEl = el.querySelector(".probe-defer");
+  if (deferEl) deferEl.addEventListener("click", () => {
+    if (onDefer) onDefer(id);
+    const entry = _overlays.get(id);
+    if (entry) { entry.el.style.opacity = "0"; entry.el.style.transition = "opacity 0.2s"; setTimeout(() => { entry.el.remove(); _overlays.delete(id); }, 200); }
+  });
+
+  _container.appendChild(el);
+  _overlays.set(id, { el, onClose, onRelated });
+  return id;
+}
+
+function updateAssembly(id, data) {
+  const entry = _overlays.get(id);
+  if (!entry) return;
+  const body = entry.el.querySelector(".assembly-body");
+  if (!body) return;
+  body.innerHTML = _assembleRich(data);
+  // Update header
+  const hdr = entry.el.querySelector(".probe-header span");
+  if (hdr) hdr.textContent = data.title || "Assembled";
+  // Wire related clicks
+  if (entry.onRelated) {
+    body.querySelectorAll(".assembly-related-item").forEach(item => {
+      item.addEventListener("click", () => entry.onRelated(item.dataset.title));
+    });
+  }
+}
+
+// ── Standard overlay lifecycle ────────────────────────────────────────────
+
 function removeOverlay(id) {
   const entry = _overlays.get(id);
   if (!entry) return;
@@ -137,4 +239,4 @@ function clearOverlays() {
   for (const id of [..._overlays.keys()]) removeOverlay(id);
 }
 
-export { init, createOverlay, removeOverlay, clearOverlays };
+export { init, createOverlay, createAssembly, updateAssembly, removeOverlay, clearOverlays };
