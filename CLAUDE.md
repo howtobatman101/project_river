@@ -2,12 +2,14 @@
 
 ## What River Is
 
-A self-assembling data surface. Data flows through it. You reach in.
+Duerelay's data interaction surface. Events flow through it. You reach in.
 
-River is **not** a dashboard, not a BI tool, not a monitoring product.
-It is a surface where data reveals its own structure through interaction.
+River renders Duerelay's webhook lifecycle — events ingested, deliveries succeeding,
+retries accumulating, incidents demanding attention — as strands and nodes on a canvas.
+It is not a traditional dashboard. There are no tables, no charts, no pagination.
+The visual weight IS the information.
 
-Core mechanic: **Assembly > Notice > Pull > Focus > Defer**
+Core mechanic: **Ingest > Deliver > Notice > Pull > Focus > Defer**
 
 ## Architecture
 
@@ -20,31 +22,59 @@ Pure frontend. No build step. No bundler. No framework.
 | Defer | Deferred item strip, recall | `js/defer.js` |
 | Probe | Self-assembling DOM overlays | `js/probe.js` |
 | Source | Pluggable data source abstraction | `js/source.js` |
-| Demo | Synthetic event generator | `js/river-demo.js` |
-| App | Wiring, chat, intent trail | `js/app.js` |
+| Duerelay | Duerelay SSE connector (listen + signals streams) | `js/duerelay-source.js` |
+| Demo | Synthetic Duerelay event generator | `js/river-demo.js` |
+| Resolver | Topic rich data fetcher (showcase) | `js/resolver.js` |
+| History | Historical replay from history API | `js/history-source.js` |
+| App | Wiring, chat, intent trail, time-scrub | `js/app.js` |
 | Style | Single CSS file | `css/surface.css` |
 | Shell | Minimal HTML | `index.html` |
+| History API | Optional Node.js read-only API for time-scrub | `history-api.js` |
 
-Changes are live on save. Nginx serves static files from `/home/ubuntu/project_river/`.
+## Duerelay Event Vocabulary
+
+River speaks Duerelay. These are the primary event types:
+
+| Domain | Weight | Color | Meaning |
+|--------|--------|-------|---------|
+| `event.ingested` | 0.15 | blue | Webhook event admitted |
+| `delivery.success` | 0.12 | green | Delivery completed successfully |
+| `delivery.retrying` | 0.5 | amber | Delivery failed, retry scheduled |
+| `delivery.failed` | 0.7 | red | Delivery exhausted all retries |
+| `incident.opened` | 0.9 | red | Incident raised on an endpoint |
+| `circuit.tripped` | 0.75 | amber | Circuit breaker activated |
+| `enforcement.changed` | 0.65 | purple | Quota enforcement state changed |
+
+Resolution events (`incident.resolved`, `circuit.reset`) fade the matching node.
+
+### Showcase Events (adapters)
+
+The Wikipedia and Binance adapters generate `flow.*`, `state.*`, `alert.*` events
+for demonstration purposes. These use the legacy generic vocabulary and are capped —
+no new external adapters should be added to River.
 
 ## Rendering Model: Strands + Nodes
 
-River renders data as **strands** (continuous bezier curves) with **nodes** (data points riding the strand).
-
 ### Strand
-One strand per data source. Always visible as a thin flowing wire, even with zero events. Wave motion driven by sine-oscillating control points. Color assigned from palette on creation.
+One strand per endpoint (or per data source in showcase mode). Always visible as a thin
+flowing wire, even with zero events. Wave motion driven by sine-oscillating control points.
+
+Healthy endpoints: mostly light, fast-flowing nodes.
+Struggling endpoints: nodes accumulating, slowing down.
+Dead endpoints: strand alive (wire waves), heavy nodes stuck on it.
 
 ### Node
-A data point ON a strand. Rides parameter `t` from 0.0 (left) to 1.0 (right). **Weight** (0-1) drives everything:
+A data point ON a strand. Rides parameter `t` from 0.0 (left) to 1.0 (right).
+**Weight** (0-1) drives everything:
 
 | Weight | Radius | Speed | Label | Examples |
 |--------|--------|-------|-------|----------|
-| 0.1-0.2 | 3-4px | full | none | flow.metric, flow.complete |
-| 0.4-0.5 | 5-7px | ~70% | none | flow.failed, state.shift |
-| 0.6-0.7 | 8-10px | ~40% | domain | alert.trip, alert.anomaly |
-| 0.8-1.0 | 11-14px | ~20% | domain+ref | alert.open |
+| 0.1-0.2 | 3-4px | full | none | event.ingested, delivery.success |
+| 0.4-0.5 | 5-7px | ~70% | none | delivery.retrying |
+| 0.6-0.7 | 8-10px | ~40% | domain | delivery.failed, enforcement.changed |
+| 0.8-1.0 | 11-14px | ~20% | domain+ref | incident.opened, circuit.tripped |
 
-Heavy nodes slow down — mass creates inertia. They linger, demand attention. Light nodes zip across.
+Heavy nodes slow down. They linger, demand attention. Light nodes zip across.
 
 ### Standardized Data Structures
 
@@ -55,10 +85,39 @@ Heavy nodes slow down — mass creates inertia. They linger, demand attention. L
 
 **Node spec:**
 ```
-{ active, t, speed, weight, radius, color, alpha, domain, source, ref, caught, fadeOut, fadeLife, cx, cy }
+{ active, t, speed, weight, radius, color, alpha, domain, source, ref, caught, fadeOut, fadeLife, cx, cy, meta }
 ```
 
-These structures are canonical. All new features build on them — never reinvent.
+These structures are canonical. All new features build on them.
+
+## Data Sources
+
+### Primary: Duerelay SSE streams
+- `/v1/control-plane/listen` — ingest events + delivery outcomes
+- `/v1/signals` — incidents, circuit breakers, enforcement changes
+
+### Showcase: External adapters
+- Wikipedia EventStream (enwiki, dewiki, frwiki strands)
+- Binance WebSocket (trade data strand)
+- Routed through Duerelay ingest for persistence
+
+### Demo: Synthetic generator
+- `river-demo.js` simulates the full Duerelay delivery lifecycle
+- Default mode when no connection config is provided
+
+## Connection
+
+River connects to a Duerelay instance via `window.__RIVER_CONFIG`:
+
+```js
+window.__RIVER_CONFIG = {
+  endpointId: "your-endpoint-uuid",  // or sourceId
+  key: "drk_your_api_key",           // scope: listen
+};
+```
+
+This can be injected by a reverse proxy, set in a script tag, or passed as URL params
+(`?endpoint_id=...&key=...`).
 
 ## File Size Guardrails
 
@@ -71,32 +130,7 @@ Hard limits. Extract a module when approaching.
 | CSS | 600 |
 | HTML | 200 |
 
-## Event Vocabulary
-
-Generic data vocabulary. **Never use domain-specific terms** from any upstream system.
-
-| Category | Events | Node behavior |
-|----------|--------|---------------|
-| Flow | `flow.ingest`, `flow.complete`, `flow.failed`, `flow.metric`, `flow.latency` | flow / fail |
-| State | `state.shift`, `state.steady` | flow |
-| Alert | `alert.open`, `alert.trip`, `alert.anomaly` | fail (heavy, slow) |
-| Resolution | `alert.resolved`, `alert.reset` | fades matching fail node |
-
-New event types: `category.verb`. Unknown domains map to default flow node.
-
-## Data Source Contract
-
-```
-{ domain: string, ref?: string, source?: string }
-```
-
-`source.js` provides `connectSSE()` and `connectWS()` with `mapEvent` transform. The engine never knows where data comes from.
-
 ## Invariants
-
-### No upstream coupling
-- Never import from or depend on any specific upstream system.
-- Data enters through `source.js` only.
 
 ### Self-assembly
 - Representation determined by data, not configuration.
@@ -105,7 +139,7 @@ New event types: `category.verb`. Unknown domains map to default flow node.
 
 ### No configuration screens
 - No settings pages, modals, or wizards.
-- The surface starts empty. Data flows. You interact.
+- The surface starts in demo mode. Connect to Duerelay for live data.
 
 ### Performance
 - Pre-allocated node pools (per strand). No GC pressure.
@@ -115,24 +149,25 @@ New event types: `category.verb`. Unknown domains map to default flow node.
 ### Caught nodes are sacred
 - A caught node must never be reclaimed by the pool.
 - A caught node rides its strand's wave but does not advance in `t`.
-- Releasing a caught node fades it out — it doesn't resume flowing.
+- Releasing a caught node fades it out.
 
 ### Deferred items are alive
 - Third state between open and dismissed.
-- Pulsing bubbles on the right edge — visible, colored, live.
-- Recall → re-defer cycle is unlimited.
+- Pulsing bubbles on the right edge.
+- Recall/defer cycle is unlimited.
 
 ### Strands are always alive
 - A strand is always visible, even with zero nodes.
-- The wire's wave motion is the "alive" signal. No ambient particles needed.
-- Strands auto-create when a new source is seen. Lanes rebalance vertically.
+- The wire's wave motion is the "alive" signal.
+- Strands auto-create when a new source/endpoint is seen. Lanes rebalance vertically.
 
 ## Naming Conventions
 
 ### Files
 - Engine modules: noun (`river.js`, `strand.js`, `probe.js`, `source.js`)
 - App wiring: `app.js`
-- Demo generators: `*-demo.js`
+- Duerelay connector: `duerelay-source.js`
+- Demo generator: `river-demo.js`
 - One CSS file: `surface.css`
 
 ### Internal
@@ -144,8 +179,8 @@ New event types: `category.verb`. Unknown domains map to default flow node.
 ## Git
 
 - Commit messages describe the mechanic added, not the files changed.
-- One commit per mechanic. Don't bundle unrelated changes.
-- Never commit generated files, build artifacts, or credentials.
+- One commit per mechanic.
+- Never commit generated files, build artifacts, credentials, or the `data/` directory.
 
 ## What NOT to build
 
@@ -154,4 +189,4 @@ New event types: `category.verb`. Unknown domains map to default flow node.
 - **Configuration UIs** — the chat/probe is the only interface
 - **Framework dependencies** — vanilla JS, vanilla CSS, no React/Vue/Svelte
 - **Build steps** — no webpack, no vite, no bundler. ES modules in the browser.
-- **Backend** — River is a frontend. Data comes from sources.
+- **New external adapters** — showcase adapters (Wikipedia, Binance) are capped
