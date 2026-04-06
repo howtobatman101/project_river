@@ -5,6 +5,18 @@ import * as deferStrip from "./defer.js";
 const RING_SIZE = 500;
 
 const EVENT_MAP = {
+  // Delivery lifecycle — the core Duerelay story
+  "event.ingested":       { color: "#1F5EFF", weight: 0.15 },
+  "delivery.success":     { color: "#22c55e", weight: 0.12 },
+  "delivery.retrying":    { color: "#b07d2a", weight: 0.5  },
+  "delivery.failed":      { color: "#ff3c6e", weight: 0.7  },
+
+  // System signals — heavy, demand attention
+  "incident.opened":      { color: "#ff3c6e", weight: 0.9  },
+  "circuit.tripped":      { color: "#b07d2a", weight: 0.75 },
+  "enforcement.changed":  { color: "#7b4fff", weight: 0.65 },
+
+  // Legacy/showcase adapter events (Wikipedia, Binance)
   "flow.ingest":   { color: "#1F5EFF", weight: 0.15 },
   "flow.complete": { color: "#22c55e", weight: 0.1  },
   "flow.failed":   { color: "#ff3c6e", weight: 0.5  },
@@ -17,7 +29,7 @@ const EVENT_MAP = {
   "alert.anomaly": { color: "#ff3c6e", weight: 0.7  },
 };
 
-const RESOLVE_EVENTS = new Set(["alert.resolved", "alert.reset"]);
+const RESOLVE_EVENTS = new Set(["alert.resolved", "alert.reset", "incident.resolved", "circuit.reset"]);
 const DEFAULT_SPEC = { color: "#4A5E84", weight: 0.12 };
 
 // Strand color palette — assigned round-robin to new sources
@@ -45,6 +57,12 @@ function _ensureStrand(sourceId) {
   _strandCount++;
   _rebalanceLanes();
   return s;
+}
+
+function clearStrands() {
+  _strands.clear();
+  _strandCount = 0;
+  _colorIdx = 0;
 }
 
 function _rebalanceLanes() {
@@ -201,7 +219,7 @@ function hitTest(canvasX, canvasY) {
   }
   if (!best) return null;
   Strand.freezeNode(best);
-  return { x: best.cx, y: best.cy, domain: best.domain, source: best.source, ref: best.ref, color: best.color, _particle: best };
+  return { x: best.cx, y: best.cy, domain: best.domain, source: best.source, ref: best.ref, meta: best.meta, color: best.color, _particle: best };
 }
 
 function releaseParticle(handle) {
@@ -224,5 +242,5 @@ function deferData(data) { deferStrip.defer(data); }
 function hitTestDeferred(x, y) { return deferStrip.hitTest(x, y, _width); }
 function recallDeferred(i) { return deferStrip.recall(i); }
 
-export { init, start, stop, show, hide, ingest, resize, probe, getLanes,
+export { init, start, stop, show, hide, ingest, resize, probe, getLanes, clearStrands,
   hitTest, releaseParticle, deferParticle, deferData, hitTestDeferred, recallDeferred };
