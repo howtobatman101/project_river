@@ -1,0 +1,11 @@
+{
+  "name": "river-adapters",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Bridge scripts: external streams → Duerelay → River",
+  "dependencies": {
+    "better-sqlite3": "^12.8.0",
+    "eventsource": "^3.0.0",
+    "ws": "^8.20.0"
+  }
+}
